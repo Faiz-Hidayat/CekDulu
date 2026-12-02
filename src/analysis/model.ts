@@ -116,4 +116,6 @@ export interface AnalysisService {
   run(request: AnalysisRequest, onUpdate: (report: CaseReport) => void, signal: AbortSignal): Promise<CaseReport>
   retry(exampleId: string, report: CaseReport, onUpdate: (report: CaseReport) => void, signal: AbortSignal): Promise<CaseReport>
   nextExample(exampleId: string): string | undefined
+  /** Opsional: buat kasus live dari teks bebas (dipakai backendService). */
+  createLive?(text: string): DemoExample
 }

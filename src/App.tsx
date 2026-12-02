@@ -80,8 +80,10 @@ export function App({ service }: { service: AnalysisService }) {
     setBusy(true)
     setError(undefined)
     try {
-      const example = await matchExample(draft, service.examples)
+      let example = await matchExample(draft, service.examples)
       if (ticket !== preparation.current) return
+      // Pesan bebas yang bukan contoh demo: kirim ke backend Python kalau tersedia.
+      if (!example && !draft.file && service.createLive) example = service.createLive(draft.text.trim())
       if (!example) {
         setError({ message: 'Bahan ini belum punya hasil simulasi.', recovery: 'examples' })
         return

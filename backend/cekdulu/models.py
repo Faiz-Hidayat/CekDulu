@@ -1,0 +1,57 @@
+"""Bentuk data inti CekDulu.
+
+Nama dan nilai di sini sengaja disamakan dengan src/analysis/model.ts
+supaya frontend dan backend "berbicara bahasa yang sama".
+"""
+
+from dataclasses import dataclass, field
+
+# --- Verdict: kesimpulan akhir untuk pengguna -------------------------------
+UNSAFE = "UNSAFE"              # ada bukti kuat berbahaya
+SUSPICIOUS = "SUSPICIOUS"      # ada tanda bahaya, perlu hati-hati
+NOT_FLAGGED = "NOT_FLAGGED"    # semua cek wajib selesai, tidak ada temuan
+INCONCLUSIVE = "INCONCLUSIVE"  # bukti belum cukup untuk menyimpulkan
+
+# --- Signal: seberapa kuat satu bukti -------------------------------------
+STRONG_FLAG = "strong_flag"
+WARNING = "warning"
+NO_FLAG = "no_flag"
+UNKNOWN = "unknown"
+
+# --- Status sebuah cek ----------------------------------------------------
+COMPLETED = "completed"
+FAILED = "failed"
+NOT_CHECKED = "not_checked"
+
+
+@dataclass
+class Evidence:
+    """Satu bukti yang ditemukan oleh sebuah cek."""
+
+    id: str
+    check_id: str
+    signal: str            # salah satu konstanta Signal di atas
+    finding: str           # penjelasan untuk pengguna (bahasa Indonesia)
+    quote: str = ""        # potongan teks asli yang jadi dasar bukti
+    limitations: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Check:
+    """Satu pemeriksaan yang direncanakan/dijalankan."""
+
+    id: str
+    label: str
+    required: bool
+    status: str = NOT_CHECKED
+
+
+@dataclass
+class Report:
+    """Hasil akhir yang dikirim ke frontend."""
+
+    verdict: str
+    summary: str
+    checks: list[Check]
+    evidence: list[Evidence]
+    links: list[str]
