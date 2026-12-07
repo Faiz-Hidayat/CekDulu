@@ -5,27 +5,46 @@ Jalankan dari folder backend:
 Lalu buka http://127.0.0.1:8000/docs untuk mencoba API-nya langsung.
 """
 
-from fastapi import FastAPI, HTTPException
+
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from cekdulu.pipeline import check_message
-from cekdulu.report_json import to_case_report
+from cekdulu.report_json import (
+    to_case_report,
+    to_url_case_report,
+    to_file_case_report,
+    to_qr_case_report
+)
+from cekdulu.analyzers.url import analyze_url
+
+import os
+import tempfile
+
+from cekdulu.analyzers.file import analyze_file
+from cekdulu.analyzers.qr import analyze_qr
 
 app = FastAPI(title="CekDulu Backend")
 
-# Izinkan HANYA website lokal kita (Vite di port 5173) untuk memanggil API ini.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
+    allow_origins=[
+        "http://127.0.0.1:5173",
+        "http://localhost:5173"
+    ],
     allow_methods=["POST", "GET"],
     allow_headers=["Content-Type"],
 )
 
 
 class MessageRequest(BaseModel):
-    # Batasi panjang pesan supaya server tidak dibanjiri teks raksasa.
     text: str = Field(min_length=1, max_length=5000)
+
+
+class URLRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+    consent: bool = False
 
 
 @app.get("/api/health")
@@ -38,5 +57,128 @@ def api_check_message(request: MessageRequest):
     try:
         report = check_message(request.text)
     except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error))
+        raise HTTPException(
+            status_code=422,
+            detail=str(error)
+        )
+
     return to_case_report(report, request.text.strip())
+
+
+@app.post("/api/check-url")
+def api_check_url(request: URLRequest):
+    result = analyze_url(
+        request.url,
+        request.consent
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Format URL tidak valid."
+        )
+
+    return to_url_case_report(result, request.url.strip())
+
+
+@app.post("/api/check-file")
+def api_check_file(
+    file: UploadFile = File(...),
+    consent: bool = Form(False)
+):
+    max_size = 10 * 1024 * 1024
+    total_size = 0
+    temp_path = None
+
+    try:
+        with tempfile.NamedTemporaryFile(
+            delete=False
+        ) as temp_file:
+            temp_path = temp_file.name
+
+            while True:
+                chunk = file.file.read(8192)
+
+                if not chunk:
+                    break
+
+                total_size += len(chunk)
+
+                if total_size > max_size:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="Ukuran file maksimal 10 MB."
+                    )
+
+                temp_file.write(chunk)
+
+        if total_size == 0:
+            raise HTTPException(
+                status_code=422,
+                detail="File kosong."
+            )
+
+        result = analyze_file(temp_path, consent)
+
+        return to_file_case_report(
+            result,
+            file.filename,
+            total_size
+        )
+
+    finally:
+        if temp_path and os.path.exists(temp_path):
+            os.remove(temp_path)
+
+        file.file.close()
+
+@app.post("/api/check-qr")
+def api_check_qr(
+    file: UploadFile = File(...),
+    consent: bool = Form(False)
+):
+    max_size = 5 * 1024 * 1024
+    total_size = 0
+    temp_path = None
+
+    try:
+        with tempfile.NamedTemporaryFile(delete=False) as temp_file:
+            temp_path = temp_file.name
+
+            while True:
+                chunk = file.file.read(8192)
+
+                if not chunk:
+                    break
+
+                total_size += len(chunk)
+
+                if total_size > max_size:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="Ukuran gambar maksimal 5 MB."
+                    )
+
+                temp_file.write(chunk)
+
+        if total_size == 0:
+            raise HTTPException(
+                status_code=422,
+                detail="File gambar kosong."
+            )
+
+        result = analyze_qr(temp_path, consent)
+
+        return to_qr_case_report(result, file.filename)
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=str(error)
+        )
+
+    finally:
+        if temp_path and os.path.exists(temp_path):
+            os.remove(temp_path)
+
+        file.file.close()

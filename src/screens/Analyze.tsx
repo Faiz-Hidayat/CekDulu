@@ -119,7 +119,7 @@ export function Analyzer({ review, adding, onUpdate, onBack, onRun, error }: Ana
               const copy = <span className="row-content">
                 <strong id={labelId}>{check.label}</strong>
                 <span className="small muted">
-                  {check.required ? (check.external ? 'Untuk cakupan lengkap' : 'Cek dasar') : 'Opsional'} · {check.external ? 'Perlu izin' : 'Lokal (simulasi)'}
+                  {check.required ? (check.external ? 'Untuk cakupan lengkap' : 'Cek dasar') : 'Opsional'} · {check.external ? 'Perlu izin' : plan.example.id.startsWith('live-') ? 'Lokal' : 'Lokal (simulasi)'}
                 </span>
               </span>
               return (
@@ -146,7 +146,11 @@ export function Analyzer({ review, adding, onUpdate, onBack, onRun, error }: Ana
         {externalChecks.length > 0 && (
           <section className="panel screen-panel consent-panel workspace-wide motion-in" aria-labelledby="consent-heading">
             <h2 ref={consentHeadingRef} id="consent-heading" tabIndex={-1}><Icon name="lock" />Persetujuan cek eksternal</h2>
-            <p>Ini simulasi izin. Data demo tetap di perangkat.</p>
+            <p>
+              {plan.example.id.startsWith('live-')
+                ? 'Data pemeriksaan akan dikirim ke layanan eksternal jika Anda memberikan izin.'
+                : 'Ini simulasi izin. Data demo tetap di perangkat.'}
+            </p>
             <div className="consent-details">
               {externalChecks.map(({ id, external }) => external && (
                 <dl className="consent-data" key={id}>
@@ -160,7 +164,11 @@ export function Analyzer({ review, adding, onUpdate, onBack, onRun, error }: Ana
             <label className="consent-choice" htmlFor="external-consent">
               <Checkbox id="external-consent" aria-labelledby="external-consent-label" checked={consent} disabled={!confirmed}
                 onCheckedChange={(checked) => onUpdate({ ...review, consent: checked === true })} />
-              <span id="external-consent-label">Saya menyetujui cakupan cek eksternal dalam simulasi ini.</span>
+              <span id="external-consent-label">
+                {plan.example.id.startsWith('live-')
+                  ? 'Saya mengizinkan pengiriman data ke layanan eksternal sesuai cakupan di atas.'
+                  : 'Saya menyetujui cakupan cek eksternal dalam simulasi ini.'}
+              </span>
             </label>
           </section>
         )}
@@ -168,7 +176,16 @@ export function Analyzer({ review, adding, onUpdate, onBack, onRun, error }: Ana
 
       {error && <InlineNotice danger>{error}</InlineNotice>}
       <div className="workspace-actions analyzer-actions motion-in">
-        <Button ref={startRef} suffix="arrow" disabled={!confirmed || (externalChecks.length > 0 && !consent)} onClick={() => onRun(externalChecks.length > 0)}>Mulai simulasi</Button>
+        <Button
+          ref={startRef}
+          suffix="arrow"
+          disabled={!confirmed || (externalChecks.length > 0 && !consent)}
+          onClick={() => onRun(externalChecks.length > 0)}
+        >
+          {plan.example.id.startsWith('live-')
+            ? 'Mulai pemeriksaan'
+            : 'Mulai simulasi'}
+        </Button>
         {externalChecks.length > 0 && (
           <div className="local-choice">
             <Button styleKind="secondary" disabled={!confirmed} aria-describedby="local-checks-note" onClick={() => onRun(false)}>Lanjutkan tanpa cek eksternal</Button>

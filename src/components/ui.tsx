@@ -52,8 +52,13 @@ export function Button({ children, styleKind = 'primary', icon, suffix, classNam
   )
 }
 
-export function DemoBadge() {
-  return <span className="demo-badge motion-in"><Icon name="flask" size={15} />DEMO/SIMULASI</span>
+export function DemoBadge({ live = false }: { live?: boolean }) {
+  return (
+    <span className="demo-badge motion-in">
+      <Icon name={live ? "link" : "flask"} size={15} />
+      {live ? 'PEMERIKSAAN LIVE' : 'DEMO/SIMULASI'}
+    </span>
+  )
 }
 
 export function InlineNotice({ children, danger = false, id }: { children: ReactNode; danger?: boolean; id?: string }) {
