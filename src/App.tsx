@@ -205,7 +205,10 @@ export function App({ service }: { service: AnalysisService }) {
             }, update, signal))
           }} />}
 
-        {view.name === 'progress' && <Progress report={view.report} onCancel={() => {
+        {view.name === 'progress' && <Progress
+          report={view.report}
+          plannedChecks={view.back.name === 'analyzer' ? view.back.review.plan.checks : undefined}
+          onCancel={() => {
           const back = view.back.name === 'analyzer' && view.back.previous ? { name: 'result' as const, record: view.back.previous } : view.back
           setAnnouncement('Simulasi dibatalkan.')
           navigate(back)

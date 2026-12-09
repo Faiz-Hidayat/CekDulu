@@ -1,3 +1,4 @@
+import os
 """Jembatan antara website (frontend) dan logika Python (backend).
 
 Jalankan dari folder backend:
@@ -31,7 +32,11 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://127.0.0.1:5173",
-        "http://localhost:5173"
+        "http://localhost:5173",
+    ] + [
+        origin.strip()
+        for origin in os.getenv("CEKDULU_CORS_ORIGINS", "").split(",")
+        if origin.strip()
     ],
     allow_methods=["POST", "GET"],
     allow_headers=["Content-Type"],

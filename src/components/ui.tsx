@@ -62,7 +62,19 @@ export function DemoBadge({ live = false }: { live?: boolean }) {
 }
 
 export function InlineNotice({ children, danger = false, id }: { children: ReactNode; danger?: boolean; id?: string }) {
-  return <p className={`notice motion-in ${danger ? 'notice-error' : ''}`} id={id} role={danger ? 'alert' : undefined}><Icon name={danger ? 'warning' : 'info'} size={18} /><span>{children}</span></p>
+  return (
+    <p
+      className={`notice motion-in ${danger ? 'notice-error' : ''}`}
+      id={id}
+      role={danger ? 'alert' : undefined}
+    >
+      <Icon name={danger ? 'warning' : 'info'} size={danger ? 22 : 18} />
+      <span className="notice-content">
+        {danger && <strong className="notice-title">Terjadi masalah</strong>}
+        <span>{children}</span>
+      </span>
+    </p>
+  )
 }
 
 export const artifactIcon: Record<ArtifactKind, IconName> = {

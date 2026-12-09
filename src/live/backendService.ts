@@ -1,3 +1,4 @@
+import { createUUID } from '../uuid'
 import type { AnalysisService, CaseReport, DemoExample } from '../analysis/model'
 import { mockAnalysis } from '../mock/service'
 
@@ -65,13 +66,13 @@ export const backendAnalysis: AnalysisService = {
   examples: mockAnalysis.examples,
 
   createLive(text) {
-    const id = `${LIVE_PREFIX}${crypto.randomUUID()}`
+    const id = `${LIVE_PREFIX}${createUUID()}`
     liveTexts.set(id, text)
     return liveExample(id, text)
   },
 
     createLiveFile(file, tool = 'file') {
-    const id = `${LIVE_PREFIX}${crypto.randomUUID()}`
+    const id = `${LIVE_PREFIX}${createUUID()}`
     liveFiles.set(id, file)
     liveFileTools.set(id, tool)
     return liveFileExample(id, file, tool)
@@ -225,7 +226,7 @@ export const backendAnalysis: AnalysisService = {
         })
       } catch (failure) {
         if (signal.aborted) throw failure
-        throw new Error('Backend Python belum berjalan.')
+        throw new Error('Layanan pemeriksaan tidak dapat dihubungi. Silakan coba lagi dalam beberapa saat.')
       }
 
       if (!response.ok) {
@@ -268,7 +269,7 @@ try {
 
     } catch (failure) {
       if (signal.aborted) throw failure
-      throw new Error('Backend Python belum berjalan. Jalankan: cd backend && python3 -m uvicorn api:app --port 8000')
+      throw new Error('Layanan pemeriksaan tidak dapat dihubungi. Silakan coba lagi dalam beberapa saat.')
     }
     if (!response.ok) throw new Error('Backend menolak pesan ini. Periksa panjang dan isi pesan.')
     return await response.json() as CaseReport

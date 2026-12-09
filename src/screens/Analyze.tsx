@@ -214,20 +214,79 @@ export function CheckList({ report }: { report: CaseReport }) {
   )
 }
 
-export function Progress({ report, onCancel }: { report?: CaseReport; onCancel: () => void }) {
-  const status = report?.status ?? 'pending'
+export function Progress({
+  report,
+  plannedChecks,
+  onCancel,
+}: {
+  report?: CaseReport
+  plannedChecks?: ReviewState['plan']['checks']
+  onCancel: () => void
+}) {
+  const status = report?.status ?? 'running'
+
+  const checks = report?.checks ?? []
+  const total = checks.length
+  const processed = checks.filter(
+    (check) => check.status != null &&
+      check.status !== 'pending' &&
+      check.status !== 'running'
+  ).length
+  const percentage = total > 0 ? Math.round((processed / total) * 100) : 0
 
   return (
     <>
       <WorkspaceHeader
         stage="progress"
-        title="Simulasi pemeriksaan"
-        description="Ikuti status tiap cek. Hasil akan terbuka saat simulasi selesai."
+        title="Proses pemeriksaan"
+        description="Hasil akan terbuka saat pemeriksaan selesai."
       />
       <div className="workspace-grid progress-grid">
         <section className="panel screen-panel progress-panel motion-in" aria-labelledby="progress-heading">
-          <div className="section-heading"><h2 id="progress-heading">Progres simulasi</h2><span role="status"><StatusBadge status={status} /></span></div>
-          {report ? <CheckList report={report} /> : <p className="small muted">Menyiapkan daftar cek.</p>}
+          <div className="section-heading">
+            <h2 id="progress-heading">Progres pemeriksaan</h2>
+            <span role="status">
+              <StatusBadge status={status} />
+            </span>
+          </div>
+
+          <div className="scan-progress">
+            <div className="scan-progress-info">
+              <span>
+                {total > 0
+                  ? `${processed} dari ${total} cek diproses`
+                  : 'Sedang memproses pemeriksaan...'}
+              </span>
+              {total > 0 && processed > 0 && (
+                <strong>{percentage}%</strong>
+              )}
+            </div>
+            <progress
+              className="scan-progress-bar"
+              value={processed > 0 ? processed : undefined}
+              max={total || 1}
+              aria-label="Progres pemeriksaan"
+            />
+          </div>
+
+          {report ? (
+            <CheckList report={report} />
+          ) : plannedChecks?.length ? (
+            <ul className="rows check-rows">
+              {plannedChecks.map((check) => (
+                <li className="check-row" key={check.id}>
+                  <div className="row-content">
+                    <strong>{check.label}</strong>
+                    <span className="small muted">{check.source}</span>
+                    <span className="small muted">Menunggu hasil</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="small muted">Menunggu hasil pemeriksaan.</p>
+          )}
+
           <div className="progress-actions">
             <Button styleKind="secondary" icon="close" onClick={onCancel}>Batalkan</Button>
           </div>

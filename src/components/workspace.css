@@ -315,8 +315,8 @@ main:not([data-view="home"]) {
   background: color-mix(in srgb, var(--surface) 62%, var(--tone-surface));
 }
 .report-grid #verdict-heading {
-  font: 600 clamp(1.375rem, 8cqi, 3rem)/1.08 var(--display);
-  letter-spacing: -.034em;
+  font: 600 clamp(1.375rem, 6.2cqi, 2.35rem)/1.12 var(--display);
+  letter-spacing: -.025em;
   text-wrap: balance;
 }
 .verdict-content > .badge { grid-column: 2; justify-self: start; }
@@ -419,4 +419,80 @@ main:not([data-view="home"]) {
 @keyframes scan-pass {
   from { transform: translateY(3%); }
   to { transform: translateY(96%); }
+}
+/* Scan progress bar */
+.scan-progress {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.scan-progress-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.85rem;
+  color: #564258;
+}
+
+.scan-progress-info strong {
+  color: #ad124b;
+}
+
+.scan-progress-bar {
+  appearance: none;
+  width: 100%;
+  height: 8px;
+  border: none;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #f3dce6;
+}
+
+.scan-progress-bar::-webkit-progress-bar {
+  background: #f3dce6;
+  border-radius: 999px;
+}
+
+.scan-progress-bar::-webkit-progress-value {
+  background: #ad124b;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.scan-progress-bar::-moz-progress-bar {
+  background: #ad124b;
+  border-radius: 999px;
+}
+
+/* Loading tanpa persentase */
+.scan-progress-bar:indeterminate {
+  background: linear-gradient(
+    90deg,
+    #f3dce6 40%,
+    #ad124b 40%,
+    #ad124b 60%,
+    #f3dce6 60%
+  );
+  background-size: 200% 100%;
+  animation: scan-loading 1.5s ease-in-out infinite alternate;
+}
+
+.scan-progress-bar:indeterminate::-webkit-progress-bar {
+  background: transparent;
+}
+
+.scan-progress-bar:indeterminate::-moz-progress-bar {
+  background: transparent;
+}
+
+@keyframes scan-loading {
+  from { background-position: 0% 0; }
+  to { background-position: 100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scan-progress-bar:indeterminate {
+    animation: none;
+  }
 }
