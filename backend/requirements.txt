@@ -4,3 +4,6 @@ pytest
 requests
 python-multipart
 opencv-python
+# OCR lokal untuk tangkapan layar (model ikut terpasang, tidak memanggil internet)
+rapidocr
+onnxruntime

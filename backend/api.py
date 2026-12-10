@@ -26,6 +26,7 @@ from cekdulu.report_json import (
 )
 from cekdulu.analyzers.url import analyze_url
 from cekdulu.analyzers.host import analyze_host
+from cekdulu.analyzers.ocr import extract_text
 from cekdulu.analyzers.file import analyze_file, analyze_hash, is_sha256
 from cekdulu.analyzers.qr import analyze_qr
 from cekdulu.settings import load_env
@@ -243,6 +244,20 @@ def image_matches_type(data: bytes, content_type: str) -> bool:
     if content_type == "image/png":
         return data.startswith(b"\x89PNG\r\n\x1a\n")
     return data.startswith(b"RIFF") and data[8:12] == b"WEBP"
+
+
+@app.post("/api/extract-text")
+def api_extract_text(file: UploadFile = File(...)):
+    """Baca teks tangkapan layar secara lokal. Tidak ada data yang dikirim ke luar."""
+    max_size = 5 * 1024 * 1024
+    if file.content_type not in IMAGE_EXTENSIONS:
+        raise HTTPException(status_code=422, detail="Gunakan gambar JPG, PNG, atau WEBP.")
+    image_bytes = file.file.read(max_size + 1)
+    if len(image_bytes) > max_size:
+        raise HTTPException(status_code=413, detail="Ukuran gambar maksimal 5 MB.")
+    if not image_matches_type(image_bytes, file.content_type):
+        raise HTTPException(status_code=422, detail="Isi file tidak cocok dengan jenis gambarnya.")
+    return extract_text(image_bytes)
 
 
 @app.post("/api/check-image")
