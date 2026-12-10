@@ -17,6 +17,7 @@ const fileEndpoints: Record<LiveFileTool, string> = {
   file: '/api/check-file',
   qr: '/api/check-qr',
   image: '/api/check-image',
+  email: '/api/check-email',
 }
 
 // Panduan Darurat dihitung backend (pohon keputusan lokal), jadi tetap bisa dipakai tanpa kunci API.
@@ -129,9 +130,9 @@ function liveFileExample(
     id,
     title: tool === 'qr'
       ? 'QR Code yang diperiksa'
-      : tool === 'image' ? 'Gambar yang diperiksa' : 'File yang diperiksa',
+      : tool === 'image' ? 'Gambar yang diperiksa' : tool === 'email' ? 'Email yang diperiksa' : 'File yang diperiksa',
     detail: tool === 'image' ? 'LIVE · Pemeriksaan keamanan file dan keaslian media.' : 'LIVE · Dianalisis oleh backend Python lokal.',
-    specialist: tool === 'image' ? 'message' : 'file',
+    specialist: tool === 'image' || tool === 'email' ? 'message' : 'file',
     input: {
       kind: 'file',
       name: file.name,
@@ -245,6 +246,37 @@ export const backendAnalysis: AnalysisService = {
               recipient: 'VirusTotal dan Kaspersky OpenTIP',
               purpose: 'Memeriksa reputasi dan indikasi URL berbahaya',
               visibility: 'URL dikirim ke layanan pihak ketiga melalui API',
+            },
+          },
+        ],
+      }
+    }
+
+    if (file && tool === 'email') {
+      const email = {
+        id: 'live-email', kind: 'file' as const, label: 'Email (.eml)',
+        displayValue: file.name, extractionStatus: 'not_needed' as const,
+      }
+      return {
+        example: liveFileExample(exampleId, file, tool),
+        artifacts: [email],
+        checks: [
+          {
+            id: 'check-email-headers', artifactId: email.id, label: 'Header pengirim',
+            source: 'Pembaca email CekDulu (lokal)', method: 'static', required: true,
+          },
+          {
+            id: 'check-message-context', artifactId: email.id, label: 'Tinjau isi email',
+            source: 'Backend Python CekDulu (lokal)', method: 'context', required: true,
+          },
+          {
+            id: 'check-url-reputation-1', artifactId: email.id, label: 'Reputasi tautan di email',
+            source: 'VirusTotal', method: 'lookup', required: true,
+            external: {
+              data: 'Hanya tautan di email, bukan isi atau lampiran',
+              recipient: 'VirusTotal dan Kaspersky OpenTIP',
+              purpose: 'Memeriksa reputasi tautan di email',
+              visibility: 'Tautan dikirim ke layanan pihak ketiga. Tautan bertoken tidak dikirim.',
             },
           },
         ],

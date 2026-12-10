@@ -5,7 +5,7 @@ export type ArtifactKind = 'message' | 'screenshot' | 'url' | 'qr' | 'file' | 'h
 export type Method = 'context' | 'extraction' | 'lookup' | 'static' | 'dynamic' | 'authenticity'
 export type Signal = 'strong_flag' | 'warning' | 'no_flag' | 'unknown'
 export type Specialist = 'message' | 'url' | 'file'
-export type LiveFileTool = 'file' | 'qr' | 'image'
+export type LiveFileTool = 'file' | 'qr' | 'image' | 'email'
 export type ImageScope = 'authenticity' | 'security' | 'combined'
 
 export interface Artifact {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { exampleDraft, isImageFilename, matchExample, validateDraft, validationExamples } from './analysis/input'
+import { exampleDraft, isEmailFilename, isImageFilename, matchExample, validateDraft, validationExamples } from './analysis/input'
 import type { Draft } from './analysis/input'
 import type { AnalysisService, CaseReport, DemoExample, Specialist } from './analysis/model'
 import { loadChoice, saveChoice } from './analysis/consent'
@@ -133,7 +133,10 @@ export function App({ service }: { service: AnalysisService }) {
       if (!example && !draft.file && service.createLive) example = service.createLive(draft.text.trim(), draft.source)
       if (!example && draft.file?.payload && service.createLiveFile) {
         const image = isImageFilename(draft.file.payload.name)
-        if (activeTool === 'message' || (!activeTool && image)) {
+        if (isEmailFilename(draft.file.payload.name)) {
+          // Email .eml: header, isi, tautan, dan lampiran diperiksa bersama.
+          example = service.createLiveFile(draft.file.payload, 'email')
+        } else if (activeTool === 'message' || (!activeTool && image)) {
           if (!image) {
             setError({ message: 'Untuk cek gambar, pilih JPG, PNG, atau WebP.' })
             return
