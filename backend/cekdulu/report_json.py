@@ -499,3 +499,20 @@ def to_qr_case_report(result, filename):
             "evidenceIds": []
         }]
     }
+
+
+def to_hash_case_report(result):
+    """Hash SHA-256 yang ditempel pengguna -> CaseReport (tanpa file)."""
+    sha256 = result["sha256"]
+    report = to_file_case_report(result, sha256, None)
+
+    artifact = report["artifacts"][0]
+    artifact.update(kind="hash", label="Hash SHA-256 yang diperiksa", displayValue=sha256)
+    report["checks"][0]["label"] = "Validasi format SHA-256"
+    report["evidence"][0].update(
+        finding="Format SHA-256 valid. Hanya hash ini yang dipakai untuk lookup.",
+        rawResult=f"SHA-256: {sha256}",
+        limitations=["Hash tidak menentukan keamanan file secara langsung."],
+    )
+    report["summary"] = report["summary"].replace("file", "file dengan hash ini", 1)
+    return report

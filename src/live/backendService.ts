@@ -34,6 +34,12 @@ function findLinks(text: string): string[] {
   return links
 }
 
+const SHA256_PATTERN = /^[0-9a-f]{64}$/i
+
+function isSha256(text: string): boolean {
+  return SHA256_PATTERN.test(text.trim())
+}
+
 function isUrl(text: string): boolean {
   try {
     const url = new URL(text.trim())
@@ -48,9 +54,11 @@ function isUrl(text: string): boolean {
 function liveExample(id: string, text: string): DemoExample {
   return {
     id,
-    title: isUrl(text)
-      ? 'URL yang diperiksa'
-      : 'Pesan yang ditempel',
+    title: isSha256(text)
+      ? 'Hash SHA-256 yang diperiksa'
+      : isUrl(text)
+        ? 'URL yang diperiksa'
+        : 'Pesan yang ditempel',
     detail: 'LIVE · Dianalisis oleh backend Python lokal.',
     specialist: 'message',
     input: { kind: 'text', value: text },
@@ -199,6 +207,45 @@ export const backendAnalysis: AnalysisService = {
       }
     }
 
+    if (isSha256(text)) {
+      const hash = {
+        id: 'live-file',
+        kind: 'hash' as const,
+        label: 'Hash SHA-256 yang diperiksa',
+        displayValue: text.trim().toLowerCase(),
+        extractionStatus: 'not_needed' as const,
+      }
+
+      return {
+        example: liveExample(exampleId, text),
+        artifacts: [hash],
+        checks: [
+          {
+            id: 'check-file-hash',
+            artifactId: hash.id,
+            label: 'Validasi format SHA-256',
+            source: 'Backend Python CekDulu (lokal)',
+            method: 'static',
+            required: true,
+          },
+          {
+            id: 'check-file-reputation',
+            artifactId: hash.id,
+            label: 'Pemeriksaan reputasi file',
+            source: 'VirusTotal',
+            method: 'lookup',
+            required: true,
+            external: {
+              data: 'Hash SHA-256 yang ditempel',
+              recipient: 'VirusTotal',
+              purpose: 'Memeriksa reputasi file dengan hash ini',
+              visibility: 'Hanya hash yang dikirim. Hash bisa menunjukkan file apa yang sedang Anda periksa.',
+            },
+          },
+        ],
+      }
+    }
+
     if (isUrl(text)) {
       const url = {
         id: 'live-url',
@@ -329,10 +376,12 @@ export const backendAnalysis: AnalysisService = {
     if (!text) throw new Error('Pesan tidak ditemukan. Ulangi dari awal.')
 
 
-    const urlInput = isUrl(text)
-    const endpoint = urlInput ? '/api/check-url' : '/api/check-message'
     const consent = request.allowExternal === true
-    const body = urlInput ? { url: text.trim(), consent } : { text, consent }
+    const [endpoint, body] = isSha256(text)
+      ? ['/api/check-hash', { sha256: text.trim(), consent }]
+      : isUrl(text)
+        ? ['/api/check-url', { url: text.trim(), consent }]
+        : ['/api/check-message', { text, consent }]
 
     let response: Response
     try {

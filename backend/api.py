@@ -20,6 +20,7 @@ from cekdulu.report_json import (
     to_file_case_report,
     to_qr_case_report,
     to_host_case_report,
+    to_hash_case_report,
 )
 from cekdulu.analyzers.url import analyze_url
 from cekdulu.analyzers.host import analyze_host
@@ -27,7 +28,7 @@ from cekdulu.analyzers.host import analyze_host
 import os
 import tempfile
 
-from cekdulu.analyzers.file import analyze_file
+from cekdulu.analyzers.file import analyze_file, analyze_hash, is_sha256
 from cekdulu.analyzers.qr import analyze_qr
 from sightengine_service import check_image
 
@@ -55,6 +56,11 @@ class MessageRequest(BaseModel):
 
 class URLRequest(BaseModel):
     url: str = Field(min_length=1, max_length=2048)
+    consent: bool = False
+
+
+class HashRequest(BaseModel):
+    sha256: str = Field(min_length=64, max_length=64)
     consent: bool = False
 
 
@@ -95,6 +101,17 @@ def api_check_url(request: URLRequest):
         )
 
     return to_url_case_report(result, request.url.strip())
+
+
+@app.post("/api/check-hash")
+def api_check_hash(request: HashRequest):
+    if not is_sha256(request.sha256):
+        raise HTTPException(
+            status_code=422,
+            detail="SHA-256 harus 64 karakter heksadesimal (0-9, a-f)."
+        )
+
+    return to_hash_case_report(analyze_hash(request.sha256, request.consent))
 
 
 @app.post("/api/check-host")

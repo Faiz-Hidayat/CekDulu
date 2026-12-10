@@ -6,6 +6,7 @@
 """
 
 import hashlib
+import re
 import zipfile
 
 from cekdulu.reputation import check_file_reputation
@@ -16,6 +17,8 @@ from cekdulu.models import (
     WARNING, STRONG_FLAG, NO_FLAG, UNKNOWN
 )
 from cekdulu.policy import decide_verdict
+
+SHA256_PATTERN = re.compile(r"^[0-9a-fA-F]{64}$")
 
 # Tipe yang bisa langsung dijalankan / dipasang di perangkat.
 RUNNABLE = {"exe", "elf", "apk", "macho"}
@@ -39,6 +42,10 @@ TYPE_LABELS = {
     "webp": "gambar WebP",
     "unknown": "tipe tidak dikenali (mungkin teks biasa)",
 }
+
+
+def is_sha256(text):
+    return bool(SHA256_PATTERN.match((text or "").strip()))
 
 
 def calculate_sha256(file_path):
