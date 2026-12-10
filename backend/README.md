@@ -50,5 +50,12 @@ Skor tersedia pada **Keaslian media**, terpisah dari penilaian keamanan.
 ## Batasan
 
 - Deteksi berbasis aturan kata kunci, bisa keliru pada konteks tak biasa.
-- Link hanya dicatat, tidak pernah dibuka. Reputasi link belum dicek (status `not_checked`),
-  sehingga pesan berisi link tanpa tanda lain menghasilkan `INCONCLUSIVE`.
+- Tautan tidak pernah dibuka. Tautan di pesan (maks. 5) diperiksa dengan analyzer URL yang sama
+  dengan menu Cek URL: ciri lokal selalu, reputasi VirusTotal hanya dengan izin dan
+  `VIRUSTOTAL_API_KEY`. Tanpa izin atau kunci, pesan berisi tautan tanpa tanda lain tetap
+  `INCONCLUSIVE`.
+- Ciri URL yang juga umum di situs resmi (HTTP, kata "login", URL panjang) hanya dicatat dan
+  tidak menaikkan verdict. Yang menaikkan ke `SUSPICIOUS`: alamat IP, tanda `@`, punycode,
+  penyingkat tautan.
+- Kuota VirusTotal habis (HTTP 429) masih tercatat sebagai `failed`, belum `rate_limited`.
+- URL dari QR belum bisa dicek reputasinya dari web (izin belum ditawarkan pada alur QR).

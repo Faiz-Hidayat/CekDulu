@@ -6,10 +6,13 @@ tidak bisa membacanya.
 """
 
 import uuid
+from dataclasses import replace
 from datetime import datetime, timezone
 
-from cekdulu.analyzers.message import CHECK_ID
-from cekdulu.models import COMPLETED, INCONCLUSIVE, NOT_FLAGGED, STRONG_FLAG, SUSPICIOUS, UNSAFE, WARNING, Report
+from cekdulu.models import (
+    COMPLETED, FAILED, INCONCLUSIVE, NOT_FLAGGED, STRONG_FLAG, SUSPICIOUS, UNSAFE, WARNING,
+    Check, Report,
+)
 
 SOURCE = "Backend Python CekDulu (lokal)"
 
@@ -19,6 +22,27 @@ ACTION_TEXT = {
     NOT_FLAGGED: "Tetap cocokkan pengirim dengan kanal resmi sebelum memberi data pribadi.",
     INCONCLUSIVE: "Jangan buka tautannya dulu. Verifikasi alamat lewat kanal resmi.",
 }
+
+
+def check_entry(check: Check, attempt_id: str) -> dict:
+    """Check (Python) -> entri checks[] di CaseReport."""
+    entry = {
+        "id": check.id,
+        "artifactId": check.artifact_id,
+        "label": check.label,
+        "source": check.source or SOURCE,
+        "method": check.method or "static",
+        "required": check.required,
+        "status": None,
+        "coverage": "not_checked",
+    }
+    if check.status == COMPLETED:
+        entry.update(status="completed", coverage="covered", attemptId=attempt_id)
+    elif check.status == FAILED:
+        entry.update(status="failed", coverage="unavailable", attemptId=attempt_id)
+    if check.reason and check.status != COMPLETED:
+        entry["reason"] = check.reason
+    return entry
 
 
 def to_case_report(report: Report, text: str) -> dict:
@@ -34,41 +58,20 @@ def to_case_report(report: Report, text: str) -> dict:
         "extractionStatus": "not_needed",
         "verdict": report.verdict,
     }]
-    checks = [{
-        "id": CHECK_ID,
-        "artifactId": message_id,
-        "label": "Tinjau konteks pesan",
-        "source": SOURCE,
-        "method": "context",
-        "required": True,
-        "status": "completed",
-        "coverage": "covered",
-        "attemptId": attempt_id,
-    }]
 
-    # Setiap link jadi artifact sendiri dengan cek reputasi yang belum dijalankan.
-    for number, link in enumerate(report.links, start=1):
-        url_id = f"live-url-{number}"
+    # Setiap tautan jadi bahan sendiri, dengan verdict dari analyzer URL.
+    for number, link in enumerate(report.link_results, start=1):
         artifacts.append({
-            "id": url_id,
+            "id": link.artifact_id,
             "kind": "url",
             "label": f"Tautan {number}",
             "parentId": message_id,
-            "displayValue": link,
+            "displayValue": link.display,
             "extractionStatus": "not_needed",
-            "verdict": INCONCLUSIVE,
+            "verdict": link.verdict,
         })
-        checks.append({
-            "id": f"check-url-reputation-{number}",
-            "artifactId": url_id,
-            "label": "Cek reputasi tautan",
-            "source": SOURCE,
-            "method": "lookup",
-            "required": True,
-            "status": None,
-            "coverage": "not_checked",
-            "reason": "Cek reputasi tautan belum tersedia di backend.",
-        })
+
+    checks = [check_entry(check, attempt_id) for check in report.checks]
 
     evidence = []
     for item in report.evidence:
@@ -100,6 +103,67 @@ def to_case_report(report: Report, text: str) -> dict:
         "evidence": evidence,
         "actions": [{"text": ACTION_TEXT[report.verdict], "evidenceIds": flagged_ids}],
     }
+
+HOST_SOURCES = {
+    "check-host-dns": ("Cloudflare DNS (DoH)", "lookup"),
+    "check-host-rdap": ("RDAP (rdap.org)", "lookup"),
+    "check-host-abuseipdb": ("AbuseIPDB", "lookup"),
+}
+
+
+def to_host_case_report(result) -> dict:
+    """Hasil analyze_host -> CaseReport. Konteks domain/IP, maksimal SUSPICIOUS."""
+    now = datetime.now(timezone.utc).isoformat()
+    attempt_id = str(uuid.uuid4())
+    artifact_id = "live-host"
+    verdict = result["verdict"]
+    target = result["target"]
+
+    checks = []
+    for check in result["checks"]:
+        source, method = HOST_SOURCES.get(check.id, (SOURCE, "lookup"))
+        checks.append(check_entry(replace(check, artifact_id=artifact_id, source=source, method=method), attempt_id))
+
+    evidence = [{
+        "id": item.id,
+        "checkId": item.check_id,
+        "attemptId": attempt_id,
+        "signal": item.signal,
+        "finding": item.finding,
+        "retrievedAt": now,
+        "limitations": item.limitations,
+    } for item in result["evidence"]]
+
+    flagged_ids = [item.id for item in result["evidence"] if item.signal in (STRONG_FLAG, WARNING)]
+    all_required_done = all(check.status == COMPLETED for check in result["checks"] if check.required)
+
+    actions = {
+        SUSPICIOUS: "Jangan memasukkan data atau mentransfer uang sebelum memverifikasi pemilik situs lewat kanal resmi.",
+        NOT_FLAGGED: "Data pendaftaran hanya konteks. Tetap cek alamat lengkap dan reputasi tautannya.",
+        INCONCLUSIVE: "Data konteks belum lengkap. Jangan buka alamat ini sebelum diverifikasi.",
+        UNSAFE: "Jangan buka alamat ini.",
+    }
+
+    return {
+        "id": str(uuid.uuid4()),
+        "createdAt": now,
+        "mode": "live",
+        "status": "completed" if all_required_done else "partial",
+        "verdict": verdict,
+        "summary": result["summary"],
+        "artifacts": [{
+            "id": artifact_id,
+            "kind": "url",
+            "label": "Domain yang diperiksa" if target["kind"] == "domain" else "Alamat IP yang diperiksa",
+            "displayValue": target["value"],
+            "extractionStatus": "not_needed",
+            "verdict": verdict,
+        }],
+        "checks": checks,
+        "evidence": evidence,
+        "actions": [{"text": actions[verdict], "evidenceIds": flagged_ids}],
+    }
+
 
 def to_url_case_report(result, url):
     now = datetime.now(timezone.utc).isoformat()

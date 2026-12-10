@@ -1,4 +1,3 @@
-import os
 """Jembatan antara website (frontend) dan logika Python (backend).
 
 Jalankan dari folder backend:
@@ -19,7 +18,8 @@ from cekdulu.report_json import (
     to_image_case_report,
     to_url_case_report,
     to_file_case_report,
-    to_qr_case_report
+    to_qr_case_report,
+    to_host_case_report,
 )
 from cekdulu.analyzers.url import analyze_url
 from cekdulu.analyzers.host import analyze_host
@@ -50,6 +50,7 @@ app.add_middleware(
 
 class MessageRequest(BaseModel):
     text: str = Field(min_length=1, max_length=5000)
+    consent: bool = False   # izin memeriksa reputasi tautan di pesan
 
 
 class URLRequest(BaseModel):
@@ -70,7 +71,7 @@ def health():
 @app.post("/api/check-message")
 def api_check_message(request: MessageRequest):
     try:
-        report = check_message(request.text)
+        report = check_message(request.text, request.consent)
     except ValueError as error:
         raise HTTPException(
             status_code=422,
@@ -106,21 +107,7 @@ def api_check_host(request: HostRequest):
             detail="Masukkan alamat IP atau nama domain yang valid."
         )
 
-    return {
-        "verdict": result["verdict"],
-        "summary": result["summary"],
-        "target": result["target"],
-        "findings": result["findings"],
-        "checks": [
-            {"id": c.id, "label": c.label, "required": c.required, "status": c.status}
-            for c in result["checks"]
-        ],
-        "evidence": [
-            {"id": e.id, "checkId": e.check_id, "signal": e.signal,
-             "finding": e.finding, "limitations": e.limitations}
-            for e in result["evidence"]
-        ],
-    }
+    return to_host_case_report(result)
 
 
 @app.post("/api/check-file")

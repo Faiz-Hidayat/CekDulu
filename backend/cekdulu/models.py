@@ -44,6 +44,20 @@ class Check:
     label: str
     required: bool
     status: str = NOT_CHECKED
+    # Info tambahan untuk laporan di frontend (boleh kosong untuk cek sederhana).
+    artifact_id: str = ""   # bahan yang diperiksa cek ini
+    source: str = ""        # mis. "VirusTotal"; kosong = backend lokal
+    method: str = ""        # context / static / lookup
+    reason: str = ""        # alasan kalau cek tidak selesai
+
+
+@dataclass
+class LinkResult:
+    """Hasil pemeriksaan satu tautan yang ditemukan di dalam pesan."""
+
+    artifact_id: str
+    display: str           # tautan seperti tertulis di pesan
+    verdict: str
 
 
 @dataclass
@@ -55,3 +69,4 @@ class Report:
     checks: list[Check]
     evidence: list[Evidence]
     links: list[str]
+    link_results: list[LinkResult] = field(default_factory=list)

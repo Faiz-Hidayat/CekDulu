@@ -21,6 +21,19 @@ function isLive(id: string) {
   return id.startsWith(LIVE_PREFIX)
 }
 
+// Sama dengan LINK_PATTERN di backend/cekdulu/analyzers/message.py.
+const LINK_PATTERN = /(https?:\/\/\S+|\b[\w-]+(\.|\[\.\])(com|id|co\.id|net|org|example|xyz|info|ly)(\/\S*)?)/gi
+const MAX_LINKS = 5
+
+function findLinks(text: string): string[] {
+  const links: string[] = []
+  for (const match of text.matchAll(LINK_PATTERN)) {
+    const link = match[0].replace(/[.,!?)]+$/, '')
+    if (!links.includes(link)) links.push(link)
+  }
+  return links
+}
+
 function isUrl(text: string): boolean {
   try {
     const url = new URL(text.trim())
@@ -209,13 +222,33 @@ export const backendAnalysis: AnalysisService = {
       id: 'live-message', kind: 'message' as const, label: 'Pesan yang ditempel',
       displayValue: text, extractionStatus: 'not_needed' as const,
     }
+    // Tautan di pesan ikut diperiksa backend. Daftar ini hanya untuk pratinjau
+    // dan permintaan izin; backend tetap yang menentukan tautan mana yang dicek.
+    const links = findLinks(text).slice(0, MAX_LINKS)
+    const linkArtifacts = links.map((link, index) => ({
+      id: `live-url-${index + 1}`, kind: 'url' as const, label: `Tautan ${index + 1}`,
+      parentId: message.id, displayValue: link, extractionStatus: 'not_needed' as const,
+    }))
     return {
       example: liveExample(exampleId, text),
-      artifacts: [message],
-      checks: [{
-        id: 'check-message-context', artifactId: message.id, label: 'Tinjau konteks pesan',
-        source: 'Backend Python CekDulu (lokal)', method: 'context', required: true,
-      }],
+      artifacts: [message, ...linkArtifacts],
+      checks: [
+        {
+          id: 'check-message-context', artifactId: message.id, label: 'Tinjau konteks pesan',
+          source: 'Backend Python CekDulu (lokal)', method: 'context', required: true,
+        },
+        ...(links.length ? [{
+          id: 'check-url-reputation-1', artifactId: linkArtifacts[0].id,
+          label: links.length > 1 ? `Reputasi ${links.length} tautan di pesan` : 'Reputasi tautan di pesan',
+          source: 'VirusTotal', method: 'lookup' as const, required: true,
+          external: {
+            data: 'Hanya tautan yang ditemukan, bukan isi pesan',
+            recipient: 'VirusTotal',
+            purpose: 'Memeriksa reputasi dan indikasi tautan berbahaya',
+            visibility: 'Tautan dikirim ke layanan pihak ketiga. Jangan izinkan jika tautan berisi token atau data pribadi.',
+          },
+        }] : []),
+      ],
     }
   },
 
@@ -274,25 +307,19 @@ export const backendAnalysis: AnalysisService = {
     if (!text) throw new Error('Pesan tidak ditemukan. Ulangi dari awal.')
 
 
-const urlInput = isUrl(text)
+    const urlInput = isUrl(text)
+    const endpoint = urlInput ? '/api/check-url' : '/api/check-message'
+    const consent = request.allowExternal === true
+    const body = urlInput ? { url: text.trim(), consent } : { text, consent }
 
-const endpoint = urlInput
-  ? '/api/check-url'
-  : '/api/check-message'
-
-const body = urlInput
-  ? { url: text.trim(), consent: request.allowExternal === true }
-  : { text }
-
-let response: Response
-try {
-  response = await fetch(`${BACKEND_URL}${endpoint}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal,
-  })
-
+    let response: Response
+    try {
+      response = await fetch(`${BACKEND_URL}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal,
+      })
     } catch (failure) {
       if (signal.aborted) throw failure
       throw new Error('Layanan pemeriksaan tidak dapat dihubungi. Silakan coba lagi dalam beberapa saat.')

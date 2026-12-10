@@ -1,5 +1,8 @@
 
+"""Pemeriksaan URL: ciri lokal (tanpa membuka URL) + reputasi VirusTotal (perlu izin)."""
+
 import ipaddress
+import re
 from urllib.parse import urlparse
 
 from cekdulu.models import (
@@ -29,39 +32,68 @@ def validate_url(url):
         return False
 
 
+# Penyingkat tautan menyembunyikan tujuan asli (sama dengan aturan di message.py).
+SHORTENERS = {"bit.ly", "s.id", "tinyurl.com", "cutt.ly", "t.ly", "shorturl.at"}
+
+# Kata yang sering dipakai halaman phishing. Kata ini juga WAJAR di situs resmi
+# (mis. halaman login bank asli), jadi hanya dicatat, tidak menaikkan verdict.
+NOTE_WORDS = {
+    "verify", "verifikasi", "password", "login", "signin",
+    "urgent", "free", "claim", "hadiah", "undian", "bonus",
+}
+NOTE_LIMITATION = (
+    "Catatan ini juga muncul pada situs resmi, jadi tidak menaikkan verdict sendirian."
+)
+LONG_URL = 100
+
+
+def local_url_signals(url):
+    """Ciri URL yang bisa dibaca tanpa membukanya. Return [(signal, finding)].
+
+    WARNING hanya untuk ciri yang jarang dipakai situs resmi.
+    Ciri yang umum di situs resmi dicatat sebagai UNKNOWN (catatan).
+    """
+    parsed = urlparse(url)
+    hostname = (parsed.hostname or "").lower()
+    signals = []
+
+    try:
+        ipaddress.ip_address(hostname)
+        signals.append((WARNING, "URL memakai alamat IP, bukan nama domain."))
+    except ValueError:
+        pass
+
+    if "@" in parsed.netloc:
+        signals.append((WARNING, "URL memakai tanda @ yang bisa menyamarkan tujuan asli."))
+
+    if any(label.startswith("xn--") for label in hostname.split(".")):
+        signals.append((WARNING, "Nama domain memakai huruf non-latin (punycode) yang bisa meniru domain lain."))
+
+    if hostname in SHORTENERS:
+        signals.append((WARNING, "URL memakai penyingkat tautan yang menyembunyikan alamat asli."))
+
+    if parsed.scheme == "http":
+        signals.append((UNKNOWN, "URL memakai koneksi HTTP tanpa enkripsi."))
+
+    # Cocokkan KATA UTUH di path dan query saja, bukan di nama domain,
+    # supaya "freedomhouse.org" tidak dianggap mengandung "free".
+    words = set(re.split(r"[^a-z0-9]+", f"{parsed.path} {parsed.query}".lower()))
+    for word in sorted(NOTE_WORDS & words):
+        signals.append((UNKNOWN, f"URL mengandung kata '{word}'."))
+
+    if len(url) > LONG_URL:
+        signals.append((UNKNOWN, "URL lebih panjang dari biasanya."))
+
+    return signals
+
+
 def analyze_url(url, consent=False):
     if not validate_url(url):
         return None
 
     url = url.strip()
-    parsed = urlparse(url)
-    hostname = parsed.hostname
-    findings = []
-
-    # Pemeriksaan karakteristik URL
-    if parsed.scheme == "http":
-        findings.append("URL menggunakan koneksi HTTP.")
-
-    try:
-        ipaddress.ip_address(hostname)
-        findings.append("URL menggunakan alamat IP.")
-    except ValueError:
-        pass
-
-    if "@" in parsed.netloc:
-        findings.append("URL berpotensi menyamarkan tujuan asli.")
-
-    suspicious_words = [
-        "verify", "password", "login",
-        "urgent", "free", "claim"
-    ]
-
-    for word in suspicious_words:
-        if word in url.lower():
-            findings.append(f"URL mengandung kata '{word}'.")
-
-    if len(url) > 100:
-        findings.append("URL memiliki panjang yang tidak biasa.")
+    local = local_url_signals(url)
+    findings = [finding for _, finding in local]
 
     checks = [
         Check(
@@ -80,13 +112,14 @@ def analyze_url(url, consent=False):
 
     evidence = []
 
-    for i, finding in enumerate(findings):
+    for i, (signal, finding) in enumerate(local):
         evidence.append(
             Evidence(
                 f"url-{i}",
                 "check-url-local",
-                WARNING,
-                finding
+                signal,
+                finding,
+                limitations=[] if signal == WARNING else [NOTE_LIMITATION],
             )
         )
 
