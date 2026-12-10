@@ -35,6 +35,9 @@ def check_image(image_bytes, filename, consent=False):
             allow_redirects=False,
         )
 
+        if response.status_code in (401, 403):
+            return {"status": "failed",
+                    "reason": "Kunci API Sightengine ditolak. Periksa SIGHTENGINE_API_USER dan SIGHTENGINE_API_SECRET di backend/.env."}
         response.raise_for_status()
         if response.status_code != 200:
             return failure

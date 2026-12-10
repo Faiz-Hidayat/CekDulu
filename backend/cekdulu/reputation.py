@@ -42,6 +42,12 @@ def check_url_reputation(url, consent=False):
                 "reason": "URL belum ditemukan dalam database."
             }
 
+        if response.status_code in (401, 403):
+            return {
+                "status": "error",
+                "reason": "Kunci API VirusTotal ditolak. Periksa VIRUSTOTAL_API_KEY di backend/.env."
+            }
+
         if response.status_code == 429:
             return {
                 "status": "rate_limited",
@@ -107,6 +113,12 @@ def check_file_reputation(sha256, consent=False):
                 "status": "not_checked",
                 "coverage": "no_data",
                 "reason": "Hash file belum ditemukan di VirusTotal."
+            }
+
+        if response.status_code in (401, 403):
+            return {
+                "status": "error",
+                "reason": "Kunci API VirusTotal ditolak. Periksa VIRUSTOTAL_API_KEY di backend/.env."
             }
 
         if response.status_code == 429:
