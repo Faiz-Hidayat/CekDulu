@@ -85,7 +85,13 @@ export function App({ service }: { service: AnalysisService }) {
       // Pesan bebas yang bukan contoh demo: kirim ke backend Python kalau tersedia.
       if (!example && !draft.file && service.createLive) example = service.createLive(draft.text.trim())
       if (!example && draft.file?.payload && service.createLiveFile) {
-        if (activeTool === 'file') {
+        if (activeTool === 'message') {
+          if (!/\.(png|jpe?g|webp)$/i.test(draft.file.payload.name)) {
+            setError({ message: 'Untuk cek keaslian gambar, pilih JPG, PNG, atau WebP.' })
+            return
+          }
+          example = service.createLiveFile(draft.file.payload, 'image')
+        } else if (activeTool === 'file') {
           example = service.createLiveFile(draft.file.payload, 'file')
         } else if (activeTool === 'url') {
           example = service.createLiveFile(draft.file.payload, 'qr')

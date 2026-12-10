@@ -206,6 +206,93 @@ def to_url_case_report(result, url):
 
 
 
+def to_image_case_report(result, filename):
+    now = datetime.now(timezone.utc).isoformat()
+    artifact_id = "live-image"
+    check_id = "check-image-authenticity"
+    attempt_id = str(uuid.uuid4())
+    available = result["status"] == "completed"
+    ai_generated = result.get("ai_generated") if available else None
+    deepfake = result.get("deepfake") if available else None
+    scores = {
+        name: score for name, score in (("aiGenerated", ai_generated), ("deepfake", deepfake))
+        if score is not None
+    }
+
+    assessment = "inconclusive"
+    if deepfake is not None and deepfake >= 0.8:
+        assessment = "possible_manipulated"
+    elif ai_generated is not None and ai_generated >= 0.8:
+        assessment = "possible_ai_generated"
+    elif ai_generated is not None and deepfake is not None and max(ai_generated, deepfake) < 0.2:
+        assessment = "no_indication"
+
+    evidence = []
+    if scores:
+        evidence.append({
+            "id": "image-scores",
+            "checkId": check_id,
+            "attemptId": attempt_id,
+            "signal": "unknown",
+            "finding": "Sightengine mengembalikan skor indikasi keaslian media.",
+            "retrievedAt": now,
+            "limitations": [
+                "Model deepfake menilai manipulasi wajah pada gambar fotografis.",
+                "Skor indikasi tidak memastikan keaslian gambar atau menilai malware dan penipuan.",
+                "Ambang label CekDulu: indikasi tinggi ≥ 0,8; tidak ada indikasi jika kedua skor < 0,2.",
+            ],
+        })
+
+    authenticity = {"assessment": assessment, "evidenceIds": [item["id"] for item in evidence]}
+    if scores:
+        authenticity["scores"] = scores
+
+    check = {
+        "id": check_id,
+        "artifactId": artifact_id,
+        "label": "Tinjau keaslian gambar",
+        "source": "Sightengine",
+        "method": "authenticity",
+        "required": True,
+        "attemptId": attempt_id,
+        "consent": {
+            "data": "Isi file gambar yang dipilih",
+            "recipient": "Sightengine",
+            "purpose": "Mendeteksi indikasi gambar AI dan deepfake",
+            "visibility": "File gambar dikirim ke layanan pihak ketiga melalui API",
+            "decision": "granted",
+        },
+    }
+    if len(scores) == 2:
+        check.update(status="completed", coverage="covered")
+    elif scores:
+        check.update(status="partial", coverage="covered", reason="Sebagian skor tidak tersedia.")
+    else:
+        check.update(
+            status="failed", coverage="unavailable",
+            reason=result.get("reason") or "Skor Sightengine tidak dapat diperoleh.",
+        )
+
+    return {
+        "id": str(uuid.uuid4()),
+        "createdAt": now,
+        "mode": "live",
+        "status": check["status"],
+        "verdict": None,
+        "summary": check.get("reason") or "Pemeriksaan keaslian gambar selesai.",
+        "artifacts": [{
+            "id": artifact_id, "kind": "screenshot", "label": "Gambar yang diperiksa",
+            "displayValue": filename, "extractionStatus": "not_needed", "authenticity": authenticity,
+        }],
+        "checks": [check],
+        "evidence": evidence,
+        "actions": [{
+            "text": "Verifikasi sumber gambar sebelum mempercayai atau membagikannya.",
+            "evidenceIds": authenticity["evidenceIds"],
+        }],
+    }
+
+
 def to_file_case_report(result, filename, size):
     now = datetime.now(timezone.utc).isoformat()
     attempt_id = str(uuid.uuid4())
