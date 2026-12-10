@@ -1,0 +1,182 @@
+/* Halaman "Darurat" (bantuan setelah terlanjur bertindak) dan ajakannya di hasil
+   pemeriksaan. Hanya kelas baru; warna, radius, dan gerak memakai token styles.css. */
+
+.incident-screen {
+  display: grid;
+  gap: 20px;
+}
+
+.incident-layout {
+  display: grid;
+  grid-template-columns: minmax(280px, 5fr) minmax(0, 7fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.panel.incident-panel {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 24px;
+}
+
+.incident-panel h2 { margin: 0; }
+.incident-plan h2 { scroll-margin-top: 28px; }
+.incident-panel h2:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 4px; }
+.incident-panel p { margin: 0; }
+
+/* Pilihan kejadian: baris penuh bisa diklik lewat label, centang memakai kontrol bawaan. */
+.incident-options {
+  display: grid;
+  gap: 2px;
+  margin: 0 -12px;
+  padding: 0;
+  list-style: none;
+}
+
+.incident-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--control-radius);
+}
+
+.incident-option .checkbox-control { flex: none; margin-top: 2px; }
+.incident-option label { flex: 1; line-height: 1.45; cursor: pointer; }
+.incident-option:hover, .incident-option[data-checked] { background: var(--process-surface); }
+
+.link-button.incident-jump { display: none; }
+
+/* Rencana langkah */
+.incident-urgency {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  padding: 5px 12px 5px 10px;
+  border-radius: 999px;
+  font-size: .875rem;
+  font-weight: 700;
+}
+
+.incident-urgency[data-level="tinggi"] { color: var(--unsafe); background: var(--unsafe-surface); }
+.incident-urgency[data-level="sedang"] { color: var(--suspicious); background: var(--suspicious-surface); }
+.incident-urgency[data-level="rendah"] { color: var(--inconclusive); background: var(--inconclusive-surface); }
+
+.incident-summary { font-size: 1.0625rem; max-width: 62ch; }
+
+.incident-group { display: grid; }
+
+.incident-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 2px;
+  font-size: 1rem;
+}
+
+.incident-group h3 .icon { color: var(--process); }
+
+.incident-steps {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.incident-step {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--divider);
+}
+
+.incident-number {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--process-surface);
+  color: var(--process);
+  font-size: .875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.incident-step .incident-text { font-weight: 500; max-width: 62ch; }
+.incident-step .small { margin-top: 4px; max-width: 62ch; }
+
+.incident-step .incident-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 8px;
+}
+
+/* Tautan resmi: lilac seperti tautan bukti lain, domain asli ditampilkan agar bisa dicocokkan. */
+.incident-refs a {
+  color: var(--guide-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.incident-refs a:hover { text-decoration-thickness: 2px; }
+.incident-refs a:focus-visible { outline: 2px solid var(--guide-ink); outline-offset: 2px; border-radius: 2px; }
+
+.incident-host {
+  display: inline-block;
+  margin-left: 6px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.incident-footnote {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--divider);
+}
+
+.incident-footnote .icon { flex: none; margin-top: 2px; }
+
+.incident-empty { display: grid; gap: 8px; max-width: 62ch; }
+
+.incident-error { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.incident-error .notice { flex: 1 1 320px; margin: 0; }
+
+/* Ajakan di hasil pemeriksaan */
+.incident-cta { margin: 14px 0 0; color: var(--muted); font-size: .9375rem; }
+
+/* Di layar lebar daftar pilihan ikut terlihat saat membaca langkah yang panjang. */
+@media (min-width: 861px) {
+  .incident-layout > .incident-panel:first-child { position: sticky; top: 24px; }
+}
+
+@media (max-width: 860px) {
+  .incident-layout { grid-template-columns: minmax(0, 1fr); }
+  .link-button.incident-jump { display: inline-flex; align-items: center; justify-self: start; gap: 6px; }
+}
+
+@media (max-width: 640px) {
+  .panel.incident-panel { padding: 18px; }
+  .incident-options { margin-inline: -8px; }
+  .incident-option { padding-inline: 8px; }
+}
+
+/* Satu momen: saat rencana tersusun, langkah baru tiba berurutan; yang sudah ada diam. */
+@media (prefers-reduced-motion: no-preference) {
+  .incident-layout > .panel:nth-child(2) { --arrival: 60ms; }
+  .incident-option { transition: background-color 160ms ease; }
+  .incident-urgency { animation: badge-change 260ms var(--ease-out); }
+  .incident-summary { animation: content-arrive 240ms var(--ease-out); }
+  .incident-step { animation: content-arrive 300ms var(--ease-out) backwards; }
+  .incident-group:nth-of-type(2) .incident-step { animation-delay: 40ms; }
+  .incident-group:nth-of-type(3) .incident-step { animation-delay: 80ms; }
+  .incident-refs a { transition: text-decoration-thickness 120ms ease; }
+}

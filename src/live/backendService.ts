@@ -1,5 +1,5 @@
 import { createUUID } from '../uuid'
-import type { AnalysisPlan, AnalysisService, CaseReport, DemoExample, ExtractedText, LiveFileTool, TextSource } from '../analysis/model'
+import type { AnalysisPlan, AnalysisService, CaseReport, DemoExample, ExtractedText, IncidentPlan, IncidentScenario, LiveFileTool, TextSource } from '../analysis/model'
 import { mockAnalysis } from '../mock/service'
 import { imageArtifact, imageAuthenticityCheck, imageChecks, imageReputationCheck } from './imagePlan'
 
@@ -17,6 +17,19 @@ const fileEndpoints: Record<LiveFileTool, string> = {
   file: '/api/check-file',
   qr: '/api/check-qr',
   image: '/api/check-image',
+}
+
+// Panduan Darurat dihitung backend (pohon keputusan lokal), jadi tetap bisa dipakai tanpa kunci API.
+async function fetchIncident(init: RequestInit = {}): Promise<Response> {
+  let response: Response
+  try {
+    response = await fetch(`${BACKEND_URL}/api/incident`, init)
+  } catch (failure) {
+    if (init.signal?.aborted) throw failure
+    throw new Error('Panduan belum dapat dimuat karena backend CekDulu tidak dapat dihubungi.')
+  }
+  if (!response.ok) throw new Error('Panduan belum dapat dimuat. Coba lagi.')
+  return response
 }
 
 function isLive(id: string) {
@@ -157,6 +170,21 @@ export const backendAnalysis: AnalysisService = {
       throw new Error(typeof body?.detail === 'string' ? body.detail : 'Teks pada gambar belum dapat dibaca.')
     }
     return await response.json() as ExtractedText
+  },
+
+  async incidentScenarios(signal) {
+    const response = await fetchIncident({ signal })
+    return (await response.json() as { scenarios: IncidentScenario[] }).scenarios
+  },
+
+  async incidentPlan(selected, signal) {
+    const response = await fetchIncident({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ selected }),
+      signal,
+    })
+    return await response.json() as IncidentPlan
   },
 
   createLiveFile(file, tool = 'file') {

@@ -12,6 +12,7 @@ import { Home } from './screens/Home'
 import { History } from './screens/History'
 import { PasswordCheck } from './screens/Password'
 import { Policy } from './screens/Policy'
+import { Incident } from './screens/Incident'
 import { Result } from './screens/Report'
 import type { SavedCase } from './screens/Report'
 
@@ -23,6 +24,7 @@ type View =
   | { name: 'history' }
   | { name: 'password' }
   | { name: 'policy' }
+  | { name: 'incident' }
 
 type ReturnView = Extract<View, { name: 'analyzer' | 'result' }>
 type Run = (update: (snapshot: CaseReport) => void, signal: AbortSignal) => Promise<CaseReport>
@@ -227,9 +229,10 @@ export function App({ service }: { service: AnalysisService }) {
         <div className="header-inner">
           <button className="wordmark motion-in" type="button" aria-label="CekDulu, cek baru" onClick={newCase}>Cek<span>Dulu</span></button>
           <nav className="main-nav motion-in" aria-label="Navigasi utama">
-            <button type="button" onClick={newCase} aria-current={!['history', 'password', 'policy'].includes(view.name) ? 'page' : undefined}>Cek baru</button>
+            <button type="button" onClick={newCase} aria-current={!['history', 'password', 'policy', 'incident'].includes(view.name) ? 'page' : undefined}>Cek baru</button>
             <button type="button" onClick={() => navigate({ name: 'history' })} aria-current={view.name === 'history' ? 'page' : undefined}>Riwayat</button>
             <button type="button" onClick={() => navigate({ name: 'password' })} aria-current={view.name === 'password' ? 'page' : undefined}>Cek password</button>
+            <button type="button" onClick={() => navigate({ name: 'incident' })} aria-current={view.name === 'incident' ? 'page' : undefined}>Darurat</button>
             <button type="button" onClick={openPolicy} aria-current={view.name === 'policy' ? 'page' : undefined}>Privasi</button>
           </nav>
           {view.name === 'result' && (
@@ -277,7 +280,7 @@ export function App({ service }: { service: AnalysisService }) {
           }} />}
 
         {view.name === 'result' && <Result key={view.record.report.id} record={view.record} preview={view.preview} addExample={addExample} onCheckUrl={checkQrUrl} error={error?.message}
-          onNew={newCase} onAdd={() => { if (addId) void addMaterial(view.record, addId) }}
+          onNew={newCase} onAdd={() => { if (addId) void addMaterial(view.record, addId) }} onIncidentHelp={() => navigate({ name: 'incident' })}
           onRetry={() => { void execute(view.record.example, view, (update, signal) => service.retry(view.record.example.id, view.record.report, update, signal)) }} />}
 
         {view.name === 'history' && <History cases={cases} onNew={newCase} onOpen={(record) => navigate({ name: 'result', record })}
@@ -288,6 +291,7 @@ export function App({ service }: { service: AnalysisService }) {
           }} />}
       {view.name === 'password' && <PasswordCheck externalAllowed={externalAllowed} onOpenPolicy={openPolicy} />}
       {view.name === 'policy' && <Policy choice={choice} onChoose={choose} />}
+      {view.name === 'incident' && <Incident service={service} />}
       </main>
       <span className="visually-hidden" role="status">{announcement}</span>
     </>

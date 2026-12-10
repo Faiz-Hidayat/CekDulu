@@ -174,8 +174,8 @@ function EvidencePanel({ report }: { report: CaseReport }) {
   )
 }
 
-export function Result({ record, addExample, onAdd, onRetry, onNew, error, onCheckUrl, preview }:
-  { record: SavedCase; addExample?: DemoExample; preview?: File; onAdd: () => void; onRetry: () => void; onNew: () => void; error?: string; onCheckUrl?: (url: string) => void }) {
+export function Result({ record, addExample, onAdd, onRetry, onNew, error, onCheckUrl, preview, onIncidentHelp }:
+  { record: SavedCase; addExample?: DemoExample; preview?: File; onAdd: () => void; onRetry: () => void; onNew: () => void; error?: string; onCheckUrl?: (url: string) => void; onIncidentHelp?: () => void }) {
   const { report, example } = record
   const qrUrl = report.artifacts.find(
   (artifact) => artifact.kind === 'url'
@@ -239,6 +239,12 @@ const canCheckQrUrl =
                 </>
               )}
               {report.summary && <p className="result-reason motion-in">{report.summary}</p>}
+              {onIncidentHelp && report.verdict !== 'NOT_FLAGGED' && (
+                <p className="incident-cta motion-in">
+                  Sudah terlanjur klik, mengisi data, atau transfer?{' '}
+                  <button type="button" className="link-button" onClick={onIncidentHelp}>Lihat langkah aman</button>
+                </p>
+              )}
             </div>
           </section>
 

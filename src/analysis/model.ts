@@ -135,6 +135,28 @@ export interface ExtractedText {
   reason: string
 }
 
+/** Bantuan insiden: pohon keputusan lokal di backend/cekdulu/incident.py. */
+export interface IncidentScenario {
+  id: string
+  label: string
+}
+
+export interface IncidentStep {
+  id: string
+  text: string
+  why: string
+  refs: { label: string; url: string }[]
+}
+
+export type IncidentUrgency = 'tinggi' | 'sedang' | 'rendah'
+
+export interface IncidentPlan {
+  selected: string[]
+  urgency: IncidentUrgency | null
+  summary: string
+  groups: { when: 'sekarang' | 'hari_ini' | 'berikutnya'; label: string; steps: IncidentStep[] }[]
+}
+
 export interface AnalysisService {
   examples: readonly DemoExample[]
   prepare(exampleId: string): Promise<AnalysisPlan>
@@ -147,6 +169,10 @@ export interface AnalysisService {
 
   /** Opsional: baca teks dari gambar secara lokal di backend (OCR). */
   extractText?(file: File, signal?: AbortSignal): Promise<ExtractedText>
+
+  /** Opsional: kejadian dan langkah aman setelah pengguna terlanjur bertindak. */
+  incidentScenarios?(signal?: AbortSignal): Promise<IncidentScenario[]>
+  incidentPlan?(selected: string[], signal?: AbortSignal): Promise<IncidentPlan>
 
   /** Opsional: buat kasus live dari file yang di-upload. */
   createLiveFile?(file: File, tool?: LiveFileTool): DemoExample
