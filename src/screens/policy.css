@@ -28,9 +28,12 @@
   gap: 8px;
 }
 
-.policy-status {
-  border-color: color-mix(in srgb, var(--primary) 35%, var(--divider));
+/* Lilac = izin, sama dengan panel layanan eksternal di tahap Tinjau. */
+.panel.policy-status {
+  background: var(--guide-surface);
+  border-color: color-mix(in srgb, var(--guide-ink) 24%, var(--guide-surface));
 }
+.policy-status h2, .policy-status h2 .icon, .policy-status [role="status"] { color: var(--guide-ink); }
 
 
 .policy-table-wrap { overflow-x: auto; }
@@ -67,10 +70,16 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  font-size: .9rem;
-  color: var(--ink);
+  flex: 1 1 0;
+  min-width: min(100%, 240px);
   max-width: 46ch;
+  font-size: .875rem;
+  line-height: 1.45;
+  color: var(--ink);
 }
+
+/* Di halaman kebijakan checkbox berdiri sendiri, tidak berbagi baris dengan tombol. */
+.policy-status .terms-choice { flex: none; font-size: .9375rem; max-width: 60ch; }
 
 .terms-choice label { cursor: pointer; }
 
@@ -87,10 +96,120 @@
 
 .link-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
 
-/* Catatan penerima pada tahap Tinjau (pengganti checkbox izin) */
-.external-note {
+/* Panel layanan eksternal di tahap Tinjau. Menggantikan panel izin: lebar penuh dan
+   lilac seperti panel izin di DESIGN.md, tetapi hanya memberi tahu, tidak meminta centang. */
+/* .panel ditulis ulang di styles.css yang dimuat belakangan, jadi pakai dua kelas. */
+.panel.external-panel {
+  --tone-ink: var(--guide-ink);
+  --tone-surface: var(--guide-surface);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 16px;
+  margin-bottom: 0;
+  background: var(--tone-surface);
+  border-color: color-mix(in srgb, var(--tone-ink) 24%, var(--tone-surface));
+  color: var(--tone-ink);
+}
+
+.panel.external-panel[data-state="off"] {
+  --tone-ink: var(--process);
+  --tone-surface: var(--process-surface);
+}
+
+.tile-icon.external-icon {
+  align-self: start;
+  color: var(--tone-ink);
+  background: color-mix(in srgb, var(--surface) 72%, var(--tone-surface));
+}
+
+.external-copy { display: grid; gap: 4px; min-width: 0; }
+
+.external-panel h2 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.4;
+  color: var(--tone-ink);
+}
+
+.external-panel p { margin: 0; max-width: 62ch; font-size: .9375rem; color: var(--tone-ink); }
+
+.recipient-list {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 10px;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recipient-list li {
+  padding: 3px 10px;
+  border: 1px solid color-mix(in srgb, var(--tone-ink) 20%, var(--tone-surface));
+  border-radius: 7px;
+  background: var(--surface);
+  font-size: .8125rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.external-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 4px;
+  white-space: nowrap;
+  color: var(--tone-ink);
+  text-underline-offset: 4px;
+}
+
+.external-panel[data-state="off"] .external-link { color: var(--primary); }
+
+@media (max-width: 599px) {
+  .external-panel { grid-template-columns: auto minmax(0, 1fr); }
+  .external-link { grid-column: 2; justify-self: start; min-height: 36px; padding: 0; }
+}
+
+/* Checkbox persetujuan: label meredup saat belum dicentang, tegas saat sudah. */
+.terms-choice label { color: var(--muted); }
+.terms-choice:has(.checkbox-control[data-state="checked"]) label { color: var(--ink); }
+.terms-choice .checkbox-control { flex: 0 0 auto; margin-top: 1px; }
+.link-button { text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.link-button:hover { text-decoration-thickness: 2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .terms-choice label, .link-button { transition: color 160ms ease, text-decoration-thickness 120ms ease; }
+  .external-link .icon { transition: translate 180ms var(--ease-out); }
+  .external-link:is(:hover, :focus-visible) .icon { translate: 3px 0; }
+
+  /* Satu momen: panel tiba bersama panel lebar penuh lain, lalu chip penerima
+     menyusul satu per satu seperti stempel kecil di dossier. */
+  .recipient-list li { animation: recipient-stamp 320ms var(--ease-out) backwards; animation-delay: calc(220ms + var(--i, 0) * 45ms); }
+  .recipient-list li:nth-child(2) { --i: 1; }
+  .recipient-list li:nth-child(3) { --i: 2; }
+  .recipient-list li:nth-child(n + 4) { --i: 3; }
+  .external-icon { animation: lock-settle 420ms var(--ease-out) 160ms backwards; }
+
+  /* Halaman kebijakan: bagian masuk bertahap, status berganti dengan halus. */
+  .policy-screen > .panel:nth-of-type(2) { --arrival: 45ms; }
+  .policy-screen > .panel:nth-of-type(3) { --arrival: 80ms; }
+  .policy-screen > .panel:nth-of-type(n + 4) { --arrival: 110ms; }
+  .policy-status [role="status"] { animation: content-arrive 260ms var(--ease-out); }
+}
+
+@keyframes recipient-stamp {
+  from { opacity: 0; transform: translateY(4px) scale(.94); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes lock-settle {
+  from { transform: rotate(-8deg) scale(.9); }
+  to { transform: none; }
+}
+
+/* Mobile: persetujuan dibaca sebelum tombol, bukan sesudahnya. */
+@media (max-width: 599px) {
+  .entry-actions:has(.terms-choice) { flex-direction: column; align-items: stretch; }
+  .entry-actions .terms-choice { max-width: none; }
 }

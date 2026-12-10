@@ -45,7 +45,7 @@ export function Policy({ choice, onChoose }: PolicyProps) {
 
       <section className="panel policy-panel policy-status motion-in" aria-labelledby="policy-choice-heading">
         <h2 id="policy-choice-heading"><Icon name="lock" />Pilihan Anda</h2>
-        <p role="status">{status}</p>
+        <p role="status" key={choice ?? 'none'}>{status}</p>
         <TermsCheckbox id="terms-policy" choice={choice} onChoose={onChoose} />
         <p className="small muted">Pilihan disimpan di browser ini saja. Hapus centang kapan pun untuk kembali ke cek lokal.</p>
       </section>

@@ -193,23 +193,37 @@ export function Analyzer({ review, adding, onUpdate, onBack, onRun, error, previ
           </ul>
         </section>
 
+        {externalChecks.length > 0 && (
+          <section className="panel screen-panel external-panel workspace-wide motion-in"
+            data-state={!live ? 'demo' : externalAllowed ? 'on' : 'off'} aria-labelledby="external-heading">
+            <span className="tile-icon external-icon" aria-hidden="true"><Icon name="lock" /></span>
+            <div className="external-copy">
+              <h2 id="external-heading">
+                {!live ? 'Layanan eksternal · simulasi' : externalAllowed ? 'Layanan eksternal aktif' : 'Layanan eksternal nonaktif'}
+              </h2>
+              <p id="external-note">
+                {!live
+                  ? 'Data demo tetap di perangkat. Pada pemeriksaan live, penerima dan data yang dikirim mengikuti Ketentuan & Privasi.'
+                  : externalAllowed
+                  ? `Sesuai persetujuan Anda, hanya data yang tercantum di Ketentuan & Privasi yang dikirim.${checksImageAuthenticity ? ' Gunakan gambar yang boleh dibagikan.' : ''}`
+                  : authenticityOnly
+                  ? 'Cek keaslian gambar memerlukan Sightengine. Aktifkan layanan eksternal untuk menjalankannya.'
+                  : 'Hanya cek lokal yang dijalankan, jadi hasil bisa belum dapat disimpulkan.'}
+              </p>
+              {live && externalAllowed && (
+                <ul className="recipient-list" aria-label="Layanan yang dipakai">
+                  {recipients.map((name) => <li key={name}>{name}</li>)}
+                </ul>
+              )}
+            </div>
+            <button type="button" className="link-button external-link" onClick={onOpenPolicy}>
+              {live && !externalAllowed ? 'Aktifkan' : 'Ketentuan & Privasi'}
+              <Icon name="arrow" size={16} />
+            </button>
+          </section>
+        )}
       </div>
 
-      {externalChecks.length > 0 && (
-        <p className="external-note small muted motion-in" id="external-note">
-          <Icon name="lock" size={16} />
-          {!live
-            ? 'Simulasi: data demo tetap di perangkat.'
-            : externalAllowed
-            ? `Sesuai Ketentuan & Privasi, cek ini memakai ${recipients.join(', ')}.${checksImageAuthenticity ? ' Gunakan gambar yang boleh dibagikan.' : ''}`
-            : authenticityOnly
-            ? 'Cek keaslian gambar memerlukan Sightengine, sedangkan cek eksternal sedang nonaktif.'
-            : 'Cek eksternal nonaktif. Hanya cek lokal yang dijalankan, jadi hasil bisa belum pasti.'}
-          <button type="button" className="link-button" onClick={onOpenPolicy}>
-            {externalAllowed ? 'Lihat Ketentuan & Privasi' : 'Aktifkan di Ketentuan & Privasi'}
-          </button>
-        </p>
-      )}
       {error && <InlineNotice danger>{error}</InlineNotice>}
       <div className="workspace-actions analyzer-actions motion-in">
         <Button
