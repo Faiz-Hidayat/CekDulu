@@ -1,0 +1,55 @@
+# Tes otomatis setiap push dan pull request. Berjalan offline terhadap penyedia:
+# tidak ada kunci API di CI, jadi semua cek eksternal tercatat "tidak diperiksa".
+name: CI
+
+on:
+  push:
+    branches: [main, anggito, faiz, rafa]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend Python (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      # opencv-python (dipakai QR dan OCR) membutuhkan libGL di Linux.
+      - name: Pasang pustaka sistem OpenCV
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libgl1
+      - name: Pasang dependensi
+        run: python -m pip install -r requirements.txt
+      - name: Jalankan tes
+        run: python -m pytest -q
+
+  frontend:
+    name: Frontend (typecheck dan build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: Pasang dependensi
+        run: npm ci --no-audit --no-fund
+      - name: Periksa tipe TypeScript
+        run: npx tsc --noEmit
+      - name: Build produksi
+        run: npm run build
