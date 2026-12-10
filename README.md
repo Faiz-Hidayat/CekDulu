@@ -56,7 +56,7 @@ Status proses (`completed`, `partial`, `failed`, …) disimpan terpisah dari ver
 
 - Tautan **tidak pernah dibuka**, baik oleh server maupun browser. Tautan berisiko ditampilkan sebagai teks.
 - File tidak dijalankan. File dibaca sekali untuk menghitung SHA-256, lalu file sementara dihapus.
-- Pengiriman ke pihak ketiga (VirusTotal, Kaspersky OpenTIP, Sightengine, DNS/RDAP, AbuseIPDB, HIBP) memerlukan **persetujuan eksplisit sekali** lewat dialog awal dan halaman **Ketentuan & Privasi** (menu *Privasi*). Halaman itu menjelaskan data apa yang dikirim, ke siapa, dan siapa yang bisa melihatnya. Setelah setuju, tidak ada lagi checkbox izin di setiap cek; tahap Tinjau tetap menyebut layanan yang dipakai.
+- Pengiriman ke pihak ketiga (VirusTotal, Kaspersky OpenTIP, Sightengine, DNS/RDAP, AbuseIPDB, HIBP) memerlukan **persetujuan eksplisit sekali** lewat checkbox di halaman input, yang menautkan ke halaman lengkap **Ketentuan & Privasi** (juga di menu *Privasi*). Halaman itu menjelaskan data apa yang dikirim, ke siapa, dan siapa yang bisa melihatnya. Setelah setuju, tidak ada lagi checkbox izin di setiap cek; tahap Tinjau tetap menyebut layanan yang dipakai.
 - Pilihan bisa diubah kapan pun. Tanpa persetujuan, hanya cek lokal yang berjalan dan hasilnya jujur (`INCONCLUSIVE` bila bukti belum cukup). Pilihan disimpan di `localStorage` browser dan diminta ulang bila daftar penerima berubah.
 - URL yang memuat token/OTP/sesi (`?token=`, `?otp=`, `?code=`, dll.) **tidak pernah dikirim** keluar walau cek eksternal aktif.
 - Password tidak pernah dikirim ke server CekDulu.
