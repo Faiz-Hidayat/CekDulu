@@ -70,16 +70,13 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  flex: 1 1 0;
-  min-width: min(100%, 240px);
-  max-width: 46ch;
   font-size: .875rem;
   line-height: 1.45;
   color: var(--ink);
 }
 
-/* Di halaman kebijakan checkbox berdiri sendiri, tidak berbagi baris dengan tombol. */
-.policy-status .terms-choice { flex: none; font-size: .9375rem; max-width: 60ch; }
+.terms-row { margin-top: 16px; }
+.policy-status .terms-choice { font-size: .9375rem; max-width: 60ch; }
 
 .terms-choice label { cursor: pointer; }
 
@@ -87,14 +84,14 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--primary);
+  color: var(--guide-ink);
   font: inherit;
-  font-weight: 700;
+  font-weight: 600;
   text-decoration: underline;
   cursor: pointer;
 }
 
-.link-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
+.link-button:focus-visible { outline: 2px solid var(--guide-ink); outline-offset: 2px; border-radius: 2px; }
 
 /* Panel layanan eksternal di tahap Tinjau. Menggantikan panel izin: lebar penuh dan
    lilac seperti panel izin di DESIGN.md, tetapi hanya memberi tahu, tidak meminta centang. */
@@ -164,7 +161,6 @@
   text-underline-offset: 4px;
 }
 
-.external-panel[data-state="off"] .external-link { color: var(--primary); }
 
 @media (max-width: 599px) {
   .external-panel { grid-template-columns: auto minmax(0, 1fr); }
@@ -175,6 +171,9 @@
 .terms-choice label { color: var(--muted); }
 .terms-choice:has(.checkbox-control[data-state="checked"]) label { color: var(--ink); }
 .terms-choice .checkbox-control { flex: 0 0 auto; margin-top: 1px; }
+/* Hanya checkbox terms: lilac (izin) agar tidak menambah pink; checkbox lain tetap seperti semula. */
+.terms-choice .checkbox-control[data-state="checked"] { border-color: var(--guide-ink); background: var(--guide-ink); }
+.terms-choice .checkbox-control:focus-visible { outline-color: var(--guide-ink); }
 .link-button { text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .link-button:hover { text-decoration-thickness: 2px; }
 
@@ -206,10 +205,4 @@
 @keyframes lock-settle {
   from { transform: rotate(-8deg) scale(.9); }
   to { transform: none; }
-}
-
-/* Mobile: persetujuan dibaca sebelum tombol, bukan sesudahnya. */
-@media (max-width: 599px) {
-  .entry-actions:has(.terms-choice) { flex-direction: column; align-items: stretch; }
-  .entry-actions .terms-choice { max-width: none; }
 }

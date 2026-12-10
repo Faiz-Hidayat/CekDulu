@@ -187,8 +187,12 @@ export function Home({ draft, activeTool, examples, inputRef, error, recoverWith
               ) : <InlineNotice id="draft-error" danger>{error}</InlineNotice>)}
             </LayoutReveal>
 
-            <div className="entry-actions motion-in">
+            <div className="terms-row motion-in">
               <TermsCheckbox id="terms-home" choice={choice} onChoose={onChoose} onOpenPolicy={onOpenPolicy} />
+            </div>
+
+            <div className="entry-actions motion-in">
+              <span className="local-note"><Icon name="lock" size={17} /> Data simulasi tetap di perangkat.</span>
               <Button type="submit" suffix="arrow" disabled={busy}>{busy ? 'Menyiapkan pemeriksaan…' : 'Tinjau pemeriksaan'}</Button>
             </div>
           </form>
