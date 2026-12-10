@@ -87,6 +87,24 @@ def local_url_signals(url):
     return signals
 
 
+# Nama parameter yang biasanya membawa rahasia sekali pakai.
+SECRET_PARAMS = {
+    "token", "access_token", "id_token", "auth", "otp", "code", "kode", "key", "apikey", "api_key",
+    "session", "sessionid", "sid", "sig", "signature", "reset", "password", "pass", "secret",
+}
+
+
+def secret_param(url):
+    """Nama parameter rahasia pertama di query/fragment URL, atau "" bila tidak ada."""
+    parsed = urlparse(url)
+    for part in (parsed.query, parsed.fragment):
+        for pair in part.split("&"):
+            name, has_value, value = pair.partition("=")
+            if has_value and value and name.strip().lower() in SECRET_PARAMS:
+                return name.strip().lower()
+    return ""
+
+
 def analyze_url(url, consent=False):
     if not validate_url(url):
         return None
@@ -123,8 +141,18 @@ def analyze_url(url, consent=False):
             )
         )
 
+    # URL bertoken (reset password, login sekali pakai, OTP) tetap lokal walau
+    # pengguna sudah setuju cek eksternal: token di dalamnya bisa dipakai orang lain.
+    secret = secret_param(url)
+    if secret:
+        consent = False
+        private_reason = (f"URL memuat parameter rahasia ({secret}), jadi tidak dikirim ke layanan eksternal. "
+                          "Buka hanya jika Anda yakin pengirimnya resmi.")
+
     # Pemeriksaan reputasi VirusTotal
     reputation = check_url_reputation(url, consent)
+    if secret:
+        reputation = {"status": "not_checked", "reason": private_reason}
 
     if reputation["status"] == "completed":
         malicious = reputation["malicious"]
@@ -182,6 +210,8 @@ def analyze_url(url, consent=False):
     # Penyedia kedua: Kaspersky OpenTIP. Opsional, jadi tidak menghalangi NOT_FLAGGED,
     # tetapi temuan merah/oranye tetap menaikkan verdict.
     opentip = check_url_opentip(url, urlparse(url).hostname, consent)
+    if secret:
+        opentip = {"status": "not_checked", "reason": private_reason}
     signal, status, finding, limitations = opentip_finding(opentip, "URL")
     checks.append(Check(
         "check-url-opentip", "Reputasi URL (Kaspersky OpenTIP)", False, status,

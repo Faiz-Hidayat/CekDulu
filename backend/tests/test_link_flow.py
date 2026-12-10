@@ -185,3 +185,24 @@ def test_opentip_ikut_di_tautan_pesan_dengan_id_unik(monkeypatch):
     assert len(ids) == len(set(ids))
     assert data["verdict"] == "SUSPICIOUS"
     assert next(c for c in data["checks"] if c["id"] == "check-url-opentip-1")["source"] == "Kaspersky OpenTIP"
+
+
+# --- URL bertoken tetap lokal ---------------------------------------------------
+
+def test_url_bertoken_tidak_dikirim_ke_penyedia(monkeypatch):
+    def jangan_dipanggil(*args, **kwargs):
+        raise AssertionError("URL bertoken tidak boleh dikirim keluar")
+    monkeypatch.setattr("cekdulu.analyzers.url.check_url_reputation", lambda url, consent: jangan_dipanggil() if consent else {"status": "not_checked", "reason": "x"})
+    monkeypatch.setattr("cekdulu.analyzers.url.check_url_opentip", lambda url, host, consent: jangan_dipanggil() if consent else {"status": "not_checked", "reason": "x"})
+    result = analyze_url("https://akun.example/reset?token=abc123", consent=True)
+    reputasi = next(c for c in result["checks"] if c.id == "check-url-reputation")
+    assert reputasi.status == "not_checked"
+    assert "parameter rahasia (token)" in result["reputation"]["reason"]
+    assert result["verdict"] == "INCONCLUSIVE"
+
+
+def test_parameter_biasa_tetap_dicek():
+    from cekdulu.analyzers.url import secret_param
+    assert secret_param("https://toko.example/produk?id=12&page=2") == ""
+    assert secret_param("https://masuk.example/cb#access_token=xyz") == "access_token"
+    assert secret_param("https://toko.example/?code=") == ""
