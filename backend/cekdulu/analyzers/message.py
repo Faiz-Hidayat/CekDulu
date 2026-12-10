@@ -56,6 +56,26 @@ RULES = [
         "Pesan memakai tautan pendek yang menyembunyikan alamat aslinya.",
         r"\b(bit\.ly|s\.id|tinyurl\.com|cutt\.ly)/\S+",
     ),
+    (
+        "paket-tertahan",
+        WARNING,
+        "Pesan mengaku paket/kiriman tertahan. Modus kurir palsu ini sering disertai tautan atau file .apk.",
+        r"\b(paket|kiriman|resi)\b[^.!?\n]{0,40}\b(tertahan|ditahan|gagal\s+dikirim|bermasalah|tidak\s+dapat\s+dikirim)\b",
+    ),
+    (
+        "kerja-tugas",
+        WARNING,
+        "Pesan menawarkan kerja sampingan dengan komisi per tugas (like, follow, rating). Ini modus penipuan tugas.",
+        r"\b(kerja\s+(paruh\s+waktu|sampingan|dari\s+rumah)|part\s*time|komisi\s+per\s+tugas|"
+        r"like\s+(dan|&)\s+(follow|subscribe)|tugas\s+(like|follow|rating))\b",
+    ),
+    (
+        "minta-data-pribadi",
+        WARNING,
+        "Pesan meminta data pribadi (KTP, foto selfie, nomor rekening/kartu). Jangan kirim ke kontak yang belum diverifikasi.",
+        r"\b(kirim(kan)?|foto(kan)?|upload|lampirkan)\s+(\w+\s+){0,2}?"
+        r"(ktp|kk|kartu\s+keluarga|selfie|nomor\s+rekening|no\.?\s*rek|nomor\s+kartu|cvv)\b",
+    ),
 ]
 
 # Pola sederhana untuk menemukan link. Juga menangkap bentuk "aman" seperti
