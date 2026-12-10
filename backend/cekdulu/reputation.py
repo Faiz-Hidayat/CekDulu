@@ -148,6 +148,70 @@ def check_file_reputation(sha256, consent=False):
         }
 
 
+
+# --- Kaspersky OpenTIP: penyedia reputasi kedua ---------------------------------
+OPENTIP_URL = "https://opentip.kaspersky.com/api/v1/search/"
+
+# Zona OpenTIP -> arti untuk CekDulu. Grey berarti Kaspersky belum punya data.
+OPENTIP_ZONES = {
+    "Red": "berbahaya",
+    "Orange": "tidak tepercaya",
+    "Yellow": "berpotensi tidak diinginkan",
+    "Green": "tidak ada temuan",
+    "Grey": "belum ada data",
+}
+
+
+def check_opentip(kind, value, consent=False):
+    """Cari reputasi di Kaspersky OpenTIP. kind: "hash", "url", atau "domain".
+
+    Return {"status", "zone", "target", "reason"}. Hanya nilai yang dicari yang
+    dikirim (hash/URL/domain), tidak pernah isi file atau pesan.
+    """
+    if not consent:
+        return {"status": "not_checked", "reason": "Pengguna belum memberikan izin."}
+
+    api_key = os.getenv("OPENTIP_API_KEY")
+    if not api_key:
+        return {"status": "not_checked", "reason": "API key Kaspersky OpenTIP belum tersedia."}
+
+    try:
+        response = requests.get(
+            OPENTIP_URL + kind,
+            headers={"x-api-key": api_key},
+            params={"request": value},
+            timeout=15,
+        )
+    except requests.RequestException:
+        return {"status": "error", "reason": "Gagal terhubung ke Kaspersky OpenTIP."}
+
+    if response.status_code == 404:
+        return {"status": "not_checked", "reason": "Belum ada data di Kaspersky OpenTIP."}
+    if response.status_code in (401, 403):
+        return {"status": "error",
+                "reason": "Kunci API Kaspersky OpenTIP ditolak. Periksa OPENTIP_API_KEY di backend/.env."}
+    if response.status_code == 429:
+        return {"status": "rate_limited", "reason": "Kuota Kaspersky OpenTIP sedang habis. Coba lagi nanti."}
+    if response.status_code != 200:
+        return {"status": "error",
+                "reason": f"Kaspersky OpenTIP tidak dapat menyelesaikan cek (HTTP {response.status_code})."}
+
+    try:
+        zone = response.json().get("Zone")
+    except (ValueError, AttributeError):
+        zone = None
+    if zone not in OPENTIP_ZONES:
+        return {"status": "error", "reason": "Jawaban Kaspersky OpenTIP tidak dapat dibaca."}
+    return {"status": "completed", "zone": zone, "target": kind}
+
+
+def check_url_opentip(url, hostname, consent=False):
+    """URL dulu; kalau OpenTIP menolak bentuk URL-nya (HTTP 400), pakai nama domainnya."""
+    result = check_opentip("url", url, consent)
+    if result["status"] == "error" and "HTTP 400" in result["reason"] and hostname:
+        result = check_opentip("domain", hostname, consent)
+    return result
+
 if __name__ == "__main__":
     url = input("Masukkan URL: ")
 
