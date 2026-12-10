@@ -27,6 +27,7 @@ from cekdulu.report_json import (
 from cekdulu.analyzers.url import analyze_url
 from cekdulu.analyzers.host import analyze_host
 from cekdulu.analyzers.ocr import extract_text
+from cekdulu.incident import incident_plan, scenario_list
 from cekdulu.analyzers.file import analyze_file, analyze_hash, is_sha256
 from cekdulu.analyzers.qr import analyze_qr
 from cekdulu.settings import load_env
@@ -77,6 +78,23 @@ class HostRequest(BaseModel):
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+
+class IncidentRequest(BaseModel):
+    # id kejadian dari GET /api/incident; id yang tidak dikenal diabaikan
+    selected: list[Annotated[str, Field(max_length=40)]] = Field(default_factory=list, max_length=20)
+
+
+@app.get("/api/incident")
+def api_incident_scenarios():
+    """Daftar kejadian untuk halaman Darurat."""
+    return {"scenarios": scenario_list()}
+
+
+@app.post("/api/incident")
+def api_incident_plan(request: IncidentRequest):
+    """Langkah aman untuk kejadian yang dipilih: pohon keputusan lokal, tanpa AI dan internet."""
+    return incident_plan(request.selected)
 
 
 @app.post("/api/check-message")
