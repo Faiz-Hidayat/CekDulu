@@ -32,16 +32,6 @@
   border-color: color-mix(in srgb, var(--primary) 35%, var(--divider));
 }
 
-.policy-choice-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.policy-choice-actions .button[aria-pressed="true"] {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
 
 .policy-table-wrap { overflow-x: auto; }
 
@@ -72,27 +62,17 @@
   .policy-table td:nth-of-type(3)::before { content: 'Visibilitas'; }
 }
 
-/* Dialog persetujuan sekali di awal */
-.consent-dialog {
-  width: min(560px, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
-  padding: 28px;
-  border: 1px solid var(--divider);
-  border-radius: var(--panel-radius);
-  background: var(--surface);
+/* Checkbox persetujuan (halaman input dan halaman kebijakan) */
+.terms-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: .9rem;
   color: var(--ink);
+  max-width: 46ch;
 }
 
-.consent-dialog::backdrop { background: color-mix(in srgb, var(--ink) 45%, transparent); }
-
-.consent-dialog h2 { margin: 0 0 8px; }
-
-.consent-dialog ul {
-  margin: 12px 0;
-  padding-left: 1.2em;
-  display: grid;
-  gap: 6px;
-}
+.terms-choice label { cursor: pointer; }
 
 .link-button {
   padding: 0;

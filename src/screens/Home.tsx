@@ -1,4 +1,6 @@
 import { Fragment, useRef, useState } from 'react'
+import type { ExternalChoice } from '../analysis/consent'
+import { TermsCheckbox } from './Policy'
 import type { FormEvent, RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import scanBackdrop from '../assets/cekdulu-scan-backdrop.webp'
@@ -32,9 +34,12 @@ interface HomeProps {
   onExample: (id: string) => void
   onTool: (tool: Specialist) => void
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
+  choice?: ExternalChoice
+  onChoose: (choice: ExternalChoice) => void
+  onOpenPolicy: () => void
 }
 
-export function Home({ draft, activeTool, examples, inputRef, error, recoverWithExample, busy, onDraft, onExample, onTool, onSubmit }: HomeProps) {
+export function Home({ draft, activeTool, examples, inputRef, error, recoverWithExample, busy, onDraft, onExample, onTool, onSubmit, choice, onChoose, onOpenPolicy }: HomeProps) {
   const fileRef = useRef<HTMLInputElement>(null)
   const exampleRef = useRef<HTMLButtonElement>(null)
   const [exampleOpen, setExampleOpen] = useState(false)
@@ -183,7 +188,7 @@ export function Home({ draft, activeTool, examples, inputRef, error, recoverWith
             </LayoutReveal>
 
             <div className="entry-actions motion-in">
-              <span className="local-note"><Icon name="lock" size={17} /> Data simulasi tetap di perangkat.</span>
+              <TermsCheckbox id="terms-home" choice={choice} onChoose={onChoose} onOpenPolicy={onOpenPolicy} />
               <Button type="submit" suffix="arrow" disabled={busy}>{busy ? 'Menyiapkan pemeriksaan…' : 'Tinjau pemeriksaan'}</Button>
             </div>
           </form>

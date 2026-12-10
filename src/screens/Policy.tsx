@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react'
 import { externalRecipients, POLICY_VERSION } from '../analysis/consent'
 import type { ExternalChoice } from '../analysis/consent'
 import { WorkspaceHeader } from '../components/Workspace'
-import { Button, Icon } from '../components/ui'
+import { Checkbox } from '../components/primitives/Checkbox'
+import { Icon } from '../components/ui'
 import './policy.css'
 
 interface PolicyProps {
@@ -10,15 +10,20 @@ interface PolicyProps {
   onChoose: (choice: ExternalChoice) => void
 }
 
-export function ChoiceButtons({ choice, onChoose }: PolicyProps) {
+// Satu checkbox persetujuan + tautan ke halaman lengkap. Dipakai di halaman input
+// dan di halaman Ketentuan & Privasi, jadi pilihan di keduanya selalu sama.
+export function TermsCheckbox({ id, choice, onChoose, onOpenPolicy }: PolicyProps & { id: string; onOpenPolicy?: () => void }) {
   return (
-    <div className="policy-choice-actions">
-      <Button suffix="arrow" onClick={() => onChoose('granted')} aria-pressed={choice === 'granted'}>
-        Setuju, aktifkan cek eksternal
-      </Button>
-      <Button styleKind="secondary" onClick={() => onChoose('local')} aria-pressed={choice === 'local'}>
-        Hanya cek lokal
-      </Button>
+    <div className="terms-choice">
+      <Checkbox id={id} checked={choice === 'granted'} aria-labelledby={`${id}-label`}
+        onCheckedChange={(checked) => onChoose(checked === true ? 'granted' : 'local')} />
+      <span>
+        <label id={`${id}-label`} htmlFor={id}>Saya setuju data cek dikirim ke layanan keamanan eksternal sesuai </label>
+        {onOpenPolicy
+          ? <button type="button" className="link-button" onClick={onOpenPolicy}>Ketentuan &amp; Privasi</button>
+          : <strong>Ketentuan &amp; Privasi</strong>}
+        <span>.</span>
+      </span>
     </div>
   )
 }
@@ -28,7 +33,7 @@ export function Policy({ choice, onChoose }: PolicyProps) {
     ? 'Cek eksternal aktif. Data di tabel bawah dikirim otomatis saat Anda memulai pemeriksaan.'
     : choice === 'local'
     ? 'Hanya cek lokal. Tidak ada data yang dikirim ke layanan eksternal; hasil bisa INCONCLUSIVE.'
-    : 'Anda belum memilih. Sampai memilih, CekDulu hanya menjalankan cek lokal.'
+    : 'Anda belum menyetujui. Sampai dicentang, CekDulu hanya menjalankan cek lokal.'
 
   return (
     <div className="policy-screen">
@@ -41,8 +46,8 @@ export function Policy({ choice, onChoose }: PolicyProps) {
       <section className="panel policy-panel policy-status motion-in" aria-labelledby="policy-choice-heading">
         <h2 id="policy-choice-heading"><Icon name="lock" />Pilihan Anda</h2>
         <p role="status">{status}</p>
-        <ChoiceButtons choice={choice} onChoose={onChoose} />
-        <p className="small muted">Pilihan disimpan di browser ini saja dan bisa diubah kapan pun dari halaman ini.</p>
+        <TermsCheckbox id="terms-policy" choice={choice} onChoose={onChoose} />
+        <p className="small muted">Pilihan disimpan di browser ini saja. Hapus centang kapan pun untuk kembali ke cek lokal.</p>
       </section>
 
       <section className="panel policy-panel motion-in" aria-labelledby="policy-terms">
@@ -91,43 +96,10 @@ export function Policy({ choice, onChoose }: PolicyProps) {
           <li>Riwayat pemeriksaan hanya ada di tab ini dan hilang saat halaman dimuat ulang.</li>
           <li>Log server hanya berisi metadata yang sudah disaring, tanpa isi pesan atau file.</li>
           <li>Kunci API layanan disimpan di server, tidak pernah dikirim ke browser.</li>
-          <li>Anda bisa mencabut persetujuan kapan pun dengan memilih <strong>Hanya cek lokal</strong>. Data yang sudah terkirim ke pihak ketiga mengikuti kebijakan mereka.</li>
+          <li>Anda bisa mencabut persetujuan kapan pun dengan menghapus centang persetujuan. Data yang sudah terkirim ke pihak ketiga mengikuti kebijakan mereka.</li>
         </ul>
       </section>
     </div>
   )
 }
 
-export function ConsentDialog({ open, onChoose, onReadPolicy }: {
-  open: boolean
-  onChoose: (choice: ExternalChoice) => void
-  onReadPolicy: () => void
-}) {
-  const ref = useRef<HTMLDialogElement>(null)
-
-  useEffect(() => {
-    const dialog = ref.current
-    if (!dialog) return
-    if (open && !dialog.open) dialog.showModal()
-    if (!open && dialog.open) dialog.close()
-  }, [open])
-
-  return (
-    <dialog ref={ref} className="consent-dialog" aria-labelledby="consent-dialog-title"
-      onCancel={(event) => { event.preventDefault(); onChoose('local') }}>
-      <h2 id="consent-dialog-title">Sebelum mulai</h2>
-      <p>Beberapa pemeriksaan memakai layanan keamanan pihak ketiga. Setujui sekali di sini, maka setiap cek berjalan tanpa diminta izin lagi.</p>
-      <ul>
-        <li>Yang dikirim: tautan, nama domain/IP, hash file, dan gambar yang Anda pilih untuk cek keaslian.</li>
-        <li>Penerima: {externalRecipients.map(({ name }) => name).join(', ')}.</li>
-        <li>Isi pesan, isi file, OTP, password, dan URL bertoken tetap lokal.</li>
-      </ul>
-      <p className="small">
-        Dengan memilih &ldquo;Setuju&rdquo;, Anda menyetujui{' '}
-        <button type="button" className="link-button" onClick={onReadPolicy}>Ketentuan &amp; Privasi</button>{' '}
-        CekDulu. Pilihan bisa diubah kapan pun.
-      </p>
-      <ChoiceButtons onChoose={onChoose} />
-    </dialog>
-  )
-}

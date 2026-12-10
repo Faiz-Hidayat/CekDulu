@@ -11,7 +11,7 @@ import type { ReviewState } from './screens/Analyze'
 import { Home } from './screens/Home'
 import { History } from './screens/History'
 import { PasswordCheck } from './screens/Password'
-import { ConsentDialog, Policy } from './screens/Policy'
+import { Policy } from './screens/Policy'
 import { Result } from './screens/Report'
 import type { SavedCase } from './screens/Report'
 
@@ -37,7 +37,6 @@ export function App({ service }: { service: AnalysisService }) {
   const [busy, setBusy] = useState(false)
   const [announcement, setAnnouncement] = useState('')
   const [choice, setChoice] = useState<ExternalChoice | undefined>(loadChoice)
-  const [askConsent, setAskConsent] = useState(() => loadChoice() === undefined)
   const externalAllowed = choice === 'granted'
   const mainRef = useRef<HTMLElement>(null)
   const lastView = useRef<View['name']>('home')
@@ -64,12 +63,10 @@ export function App({ service }: { service: AnalysisService }) {
   function choose(next: ExternalChoice) {
     saveChoice(next)
     setChoice(next)
-    setAskConsent(false)
     setAnnouncement(next === 'granted' ? 'Cek eksternal diaktifkan.' : 'Hanya cek lokal yang dijalankan.')
   }
 
   function openPolicy() {
-    setAskConsent(false)
     navigate({ name: 'policy' })
   }
 
@@ -218,6 +215,7 @@ export function App({ service }: { service: AnalysisService }) {
       <main id="main-content" className="screen-motion" data-view={view.name} key={view.name} ref={mainRef} tabIndex={-1}>
         {view.name === 'home' && <Home draft={draft} activeTool={activeTool} examples={examples} inputRef={inputRef}
           error={error?.message} recoverWithExample={error?.recovery === 'examples'} busy={busy}
+          choice={choice} onChoose={choose} onOpenPolicy={openPolicy}
           onDraft={changeDraft} onExample={(id) => {
             const chosen = examples.find((example) => example.id === id)
             changeDraft(chosen ? exampleDraft(chosen) : { text: '' })
@@ -263,7 +261,6 @@ export function App({ service }: { service: AnalysisService }) {
       {view.name === 'password' && <PasswordCheck externalAllowed={externalAllowed} onOpenPolicy={openPolicy} />}
       {view.name === 'policy' && <Policy choice={choice} onChoose={choose} />}
       </main>
-      <ConsentDialog open={askConsent} onChoose={choose} onReadPolicy={openPolicy} />
       <span className="visually-hidden" role="status">{announcement}</span>
     </>
   )
