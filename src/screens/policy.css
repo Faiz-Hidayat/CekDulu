@@ -1,0 +1,116 @@
+/* Halaman "Ketentuan & Privasi" dan dialog persetujuan awal. Memakai variabel di styles.css. */
+
+.policy-screen {
+  display: grid;
+  gap: 20px;
+  max-width: 880px;
+}
+
+.policy-panel {
+  padding: 24px;
+  display: grid;
+  gap: 12px;
+}
+
+.policy-panel h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+
+.policy-panel h2 .icon { color: var(--primary); }
+
+.policy-panel ul {
+  margin: 0;
+  padding-left: 1.2em;
+  display: grid;
+  gap: 8px;
+}
+
+.policy-status {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--divider));
+}
+
+.policy-choice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.policy-choice-actions .button[aria-pressed="true"] {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.policy-table-wrap { overflow-x: auto; }
+
+.policy-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.policy-table th,
+.policy-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.policy-table thead th { font-size: 0.85rem; color: var(--muted, inherit); }
+
+@media (max-width: 640px) {
+  .policy-panel { padding: 18px; }
+  .policy-table thead { display: none; }
+  .policy-table tr { display: grid; gap: 4px; padding: 12px 0; border-bottom: 1px solid var(--divider); }
+  .policy-table th, .policy-table td { padding: 0; border: 0; }
+  .policy-table td::before { font-weight: 700; display: block; font-size: 0.8rem; }
+  .policy-table td:nth-of-type(1)::before { content: 'Data'; }
+  .policy-table td:nth-of-type(2)::before { content: 'Tujuan'; }
+  .policy-table td:nth-of-type(3)::before { content: 'Visibilitas'; }
+}
+
+/* Dialog persetujuan sekali di awal */
+.consent-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 28px;
+  border: 1px solid var(--divider);
+  border-radius: var(--panel-radius);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.consent-dialog::backdrop { background: color-mix(in srgb, var(--ink) 45%, transparent); }
+
+.consent-dialog h2 { margin: 0 0 8px; }
+
+.consent-dialog ul {
+  margin: 12px 0;
+  padding-left: 1.2em;
+  display: grid;
+  gap: 6px;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.link-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
+
+/* Catatan penerima pada tahap Tinjau (pengganti checkbox izin) */
+.external-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+}
