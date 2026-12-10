@@ -211,7 +211,7 @@ export function App({ service }: { service: AnalysisService }) {
         </div>
       </header>
 
-      {view.name !== 'home' && <div className="workspace-backdrop" data-scene={view.name} key={`backdrop-${view.name}`} aria-hidden="true" />}
+      {view.name !== 'home' && view.name !== 'password' && <div className="workspace-backdrop" data-scene={view.name} key={`backdrop-${view.name}`} aria-hidden="true" />}
       <main id="main-content" className="screen-motion" data-view={view.name} key={view.name} ref={mainRef} tabIndex={-1}>
         {view.name === 'home' && <Home draft={draft} activeTool={activeTool} examples={examples} inputRef={inputRef}
           error={error?.message} recoverWithExample={error?.recovery === 'examples'} busy={busy}
