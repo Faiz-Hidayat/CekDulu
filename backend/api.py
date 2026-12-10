@@ -147,7 +147,7 @@ def api_check_file(
                 detail="File kosong."
             )
 
-        result = analyze_file(temp_path, consent)
+        result = analyze_file(temp_path, consent, file.filename or "")
 
         return to_file_case_report(
             result,

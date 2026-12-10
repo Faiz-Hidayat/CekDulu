@@ -57,4 +57,7 @@ Skor tersedia pada **Keaslian media**, terpisah dari penilaian keamanan.
 - Ciri URL yang juga umum di situs resmi (HTTP, kata "login", URL panjang) hanya dicatat dan
   tidak menaikkan verdict. Yang menaikkan ke `SUSPICIOUS`: alamat IP, tanda `@`, punycode,
   penyingkat tautan.
+- Tipe file dikenali dari byte awal (EXE, ELF, Mach-O, APK, ZIP, PDF, PNG, JPEG, GIF, WebP).
+  Program atau APK yang namanya berakhiran dokumen/gambar (mis. `Surat.pdf`) dinilai
+  `SUSPICIOUS`; tipe file sendiri tidak menentukan berbahaya.
 - Kuota VirusTotal habis (HTTP 429) tercatat sebagai `rate_limited`, berbeda dari `failed`.

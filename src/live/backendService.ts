@@ -174,6 +174,14 @@ export const backendAnalysis: AnalysisService = {
             required: true,
           },
           {
+            id: 'check-file-type',
+            artifactId: artifact.id,
+            label: 'Deteksi tipe file',
+            source: 'Backend Python CekDulu (lokal)',
+            method: 'static',
+            required: true,
+          },
+          {
             id: 'check-file-reputation',
             artifactId: artifact.id,
             label: 'Pemeriksaan reputasi file',
