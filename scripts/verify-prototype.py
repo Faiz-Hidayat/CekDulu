@@ -115,7 +115,9 @@ def check_fixture_menu(page, device, width):
     if device == "desktop":
         trigger.click()
         expect(listbox).to_be_visible()
-        # Click outside the popup without sending a click to an inert page control.
+        expect(fixture_option(listbox, "benign_url")).to_be_focused()
+        # Radix registers outside-click handling on the task after the popup opens.
+        page.evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
         page.mouse.click(1, 1)
         expect_fixture_menu_closed(trigger, listbox)
         expect(input_field).to_have_value("https://kampus.example/pengumuman")
