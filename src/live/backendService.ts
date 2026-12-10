@@ -280,6 +280,14 @@ export const backendAnalysis: AnalysisService = {
             method: 'static',
             required: true,
           },
+          ...(file.name.toLowerCase().endsWith('.apk') ? [{
+            id: 'check-apk-manifest',
+            artifactId: artifact.id,
+            label: 'Izin aplikasi Android (manifest)',
+            source: 'Pembaca manifest CekDulu (lokal)',
+            method: 'static' as const,
+            required: true,
+          }] : []),
           {
             id: 'check-file-reputation',
             artifactId: artifact.id,

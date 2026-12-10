@@ -139,7 +139,8 @@ export function App({ service }: { service: AnalysisService }) {
             return
           }
           example = service.createLiveFile(draft.file.payload, 'image')
-        } else if (activeTool === 'file') {
+        } else if (activeTool === 'file' || !activeTool) {
+          // Tanpa pintasan, file non-gambar (PDF, TXT, APK) diperiksa sebagai file.
           example = service.createLiveFile(draft.file.payload, 'file')
         } else if (activeTool === 'url') {
           example = service.createLiveFile(draft.file.payload, 'qr')

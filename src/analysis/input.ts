@@ -1,9 +1,11 @@
 import type { DemoExample, TextSource } from './model'
 
 export const MAX_FILE_SIZE = 5 * 1024 * 1024
+// APK hanya dibaca manifest-nya (tidak dipasang), tetapi ukurannya biasanya lebih besar.
+export const MAX_APK_SIZE = 30 * 1024 * 1024
 export const ACCEPTED_IMAGES = '.png,.jpg,.jpeg,.webp'
-export const ACCEPTED_FILES = `${ACCEPTED_IMAGES},.txt,.pdf`
-export const FILE_HINT = 'PNG, JPG, WebP, TXT, PDF · maks. 5 MB'
+export const ACCEPTED_FILES = `${ACCEPTED_IMAGES},.txt,.pdf,.apk`
+export const FILE_HINT = 'PNG, JPG, WebP, TXT, PDF · maks. 5 MB · APK maks. 30 MB'
 
 export function isImageFilename(name: string): boolean {
   return /\.(png|jpe?g|webp)$/i.test(name)
@@ -35,9 +37,10 @@ export function exampleDraft(example: DemoExample): Draft {
 
 export function validateDraft(draft: Draft): string | undefined {
   if (draft.file) {
-    if (draft.file.size > MAX_FILE_SIZE) return 'File melebihi batas 5 MB. Pilih file yang lebih kecil atau masukkan SHA-256.'
     const extension = draft.file.name.slice(draft.file.name.lastIndexOf('.')).toLowerCase()
-    if (!ACCEPTED_FILES.split(',').includes(extension)) return 'Format file belum didukung. Pilih PNG, JPG, WebP, TXT, atau PDF.'
+    if (extension === '.apk' && draft.file.size > MAX_APK_SIZE) return 'APK melebihi batas 30 MB. Masukkan SHA-256 file-nya sebagai gantinya.'
+    if (extension !== '.apk' && draft.file.size > MAX_FILE_SIZE) return 'File melebihi batas 5 MB. Pilih file yang lebih kecil atau masukkan SHA-256.'
+    if (!ACCEPTED_FILES.split(',').includes(extension)) return 'Format file belum didukung. Pilih PNG, JPG, WebP, TXT, PDF, atau APK.'
     if (draft.file.size === 0) return 'File kosong. Pilih file lain atau gunakan contoh simulasi.'
   }
   if (!draft.file && !draft.text.trim()) return 'Masukkan pesan, tautan, hash, atau pilih file.'
