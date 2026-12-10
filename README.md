@@ -14,7 +14,7 @@ Proyek kelompok DDP1 (Dasar-Dasar Pemrograman 1). Logika inti (validasi, ekstrak
 | Cek URL | Ciri URL lokal (IP, `@`, punycode, penyingkat) + reputasi VirusTotal | Live, reputasi perlu izin + kunci |
 | Cek QR | Dekode lokal dengan OpenCV; isi berupa URL masuk ke cek URL yang sama | Live (lokal) |
 | Cek file & hash | SHA-256 dihitung lokal; hanya hash yang dikirim ke VirusTotal | Live, reputasi perlu izin + kunci |
-| Keaslian gambar | Indikasi gambar AI / deepfake lewat Sightengine; dinilai terpisah dari keamanan | Live, perlu izin + kunci |
+| Pemeriksaan gambar | Pilih cek keaslian (AI dan deepfake), keamanan file (format, SHA-256, dan reputasi), atau keduanya | Live, setiap penyedia perlu izin + kunci |
 | Cek password bocor | Hash SHA-1 di browser; hanya 5 karakter awal hash dikirim ke HIBP (k-anonymity) | Live (browser) |
 | Konteks domain/IP | DNS (DoH), umur domain (RDAP), reputasi IP (AbuseIPDB) | API saja (`/api/check-host`) |
 | Contoh simulasi | Fixture sintetis bertanda **DEMO/SIMULASI** untuk semua status hasil | Demo tanpa kunci |

@@ -1,7 +1,7 @@
 import { createUUID } from '../uuid'
 import type { AnalysisService, CaseReport, DemoExample, LiveFileTool } from '../analysis/model'
 import { mockAnalysis } from '../mock/service'
-import { imageArtifact, imageCheck, imageWithoutConsent } from './imageReport'
+import { imageArtifact, imageAuthenticityCheck, imageChecks, imageReputationCheck } from './imagePlan'
 
 // Alamat backend Python (FastAPI). Bisa diganti lewat file .env: VITE_BACKEND_URL=...
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL ?? 'http://127.0.0.1:8000'
@@ -74,7 +74,7 @@ function liveFileExample(
     title: tool === 'qr'
       ? 'QR Code yang diperiksa'
       : tool === 'image' ? 'Gambar yang diperiksa' : 'File yang diperiksa',
-    detail: tool === 'image' ? 'LIVE · Pemeriksaan keaslian media oleh Sightengine.' : 'LIVE · Dianalisis oleh backend Python lokal.',
+    detail: tool === 'image' ? 'LIVE · Pemeriksaan keamanan file dan keaslian media.' : 'LIVE · Dianalisis oleh backend Python lokal.',
     specialist: tool === 'image' ? 'message' : 'file',
     input: {
       kind: 'file',
@@ -117,7 +117,9 @@ export const backendAnalysis: AnalysisService = {
       return {
         example: liveFileExample(exampleId, file, tool),
         artifacts: [imageArtifact(file.name)],
-        checks: [imageCheck],
+        checks: imageChecks,
+        externalConsent: 'per-check',
+        imageScope: 'authenticity',
       }
     }
 
@@ -326,17 +328,20 @@ export const backendAnalysis: AnalysisService = {
 
     const file = liveFiles.get(request.exampleId)
     const tool = liveFileTools.get(request.exampleId) ?? 'file'
-
-    if (file && tool === 'image' && !request.allowExternal) {
-      signal.throwIfAborted()
-      return imageWithoutConsent(request.exampleId, file.name)
-    }
+    const imageScope = request.imageScope ?? 'combined'
 
     if (file) {
       const formData = new FormData()
       formData.append('file', file)
-      formData.append('consent', String(request.allowExternal === true))
-      if (tool === 'image') formData.append('case_report', 'true')
+      if (tool === 'image') {
+        const approved = new Set(request.approvedExternalChecks ?? [])
+        formData.append('case_report', 'true')
+        formData.append('scope', imageScope)
+        formData.append('consent', String(imageScope !== 'security' && approved.has(imageAuthenticityCheck.id)))
+        formData.append('hash_consent', String(imageScope !== 'authenticity' && approved.has(imageReputationCheck.id)))
+      } else {
+        formData.append('consent', String(request.allowExternal === true))
+      }
 
       let response: Response
 
@@ -365,9 +370,14 @@ export const backendAnalysis: AnalysisService = {
 
       const report = await response.json() as CaseReport
       if (tool === 'image' && (
-        report?.mode !== 'live' || !Array.isArray(report.artifacts) || !Array.isArray(report.checks)
+        report?.mode !== 'live' || report.imageScope !== imageScope ||
+        !Array.isArray(report.artifacts) || !Array.isArray(report.checks)
       )) {
         throw new Error('Format laporan gambar belum didukung. Gunakan backend CekDulu versi terbaru.')
+      }
+      if (tool === 'image') {
+        liveFiles.delete(request.exampleId)
+        liveFileTools.delete(request.exampleId)
       }
       return report
     }

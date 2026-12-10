@@ -110,7 +110,9 @@ export function VerdictBadge({ verdict }: { verdict: Verdict | null }) {
 export function StatusBadge({ status, check }: { status: AnalysisStatus | null; check?: Check }) {
   const state = check?.coverage === 'no_data'
     ? { label: 'Tanpa catatan', icon: 'unknown' as const }
-    : status ? statusPresentation[status] : { label: 'Dilewati', icon: 'info' as const }
+    : status ? statusPresentation[status]
+    : check?.coverage === 'unavailable' ? { label: 'Tidak tersedia', icon: 'unknown' as const }
+    : { label: 'Dilewati', icon: 'info' as const }
   return <span className="badge motion-in tone-process" key={state.label}><Icon name={state.icon} size={15} />{state.label}</span>
 }
 

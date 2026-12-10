@@ -2,7 +2,7 @@ import { Fragment, useRef, useState } from 'react'
 import type { FormEvent, RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import scanBackdrop from '../assets/cekdulu-scan-backdrop.webp'
-import { ACCEPTED_FILES, ACCEPTED_IMAGES, FILE_HINT, validationExamples } from '../analysis/input'
+import { ACCEPTED_FILES, ACCEPTED_IMAGES, FILE_HINT, isImageFilename, validationExamples } from '../analysis/input'
 import type { Draft } from '../analysis/input'
 import type { DemoExample, Specialist } from '../analysis/model'
 import { LayoutReveal } from '../components/LayoutReveal'
@@ -11,7 +11,7 @@ import type { IconName } from '../components/ui'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from '../components/primitives/Select'
 
 const tools: { id: Specialist; label: string; icon: IconName; hint: string }[] = [
-  { id: 'message', label: 'Pesan & tangkapan layar', icon: 'message', hint: 'Tempel pesan atau pilih gambar untuk cek indikasi AI dan deepfake.' },
+  { id: 'message', label: 'Pesan & tangkapan layar', icon: 'message', hint: 'Tempel pesan atau pilih gambar untuk cek keamanan dan keaslian.' },
   { id: 'url', label: 'Tautan & QR', icon: 'qr', hint: 'Tempel URL atau pilih gambar QR.' },
   { id: 'file', label: 'File & hash', icon: 'file', hint: 'Tempel SHA-256 atau pilih file contoh.' },
 ]
@@ -51,6 +51,10 @@ export function Home({ draft, activeTool, examples, inputRef, error, recoverWith
   const activeHint = activeTool ?? 'all'
   const placeholder = inputHints.find(({ id }) => id === activeHint)?.hint
   const imagePicker = activeTool === 'message'
+
+  function selectFile(file: File) {
+    onDraft({ text: '', file: { name: file.name, size: file.size, payload: file } })
+  }
 
   function changeExampleOpen(open: boolean) {
     if (open) {
@@ -120,7 +124,22 @@ export function Home({ draft, activeTool, examples, inputRef, error, recoverWith
             </div>
           </section>
 
-          <form className="entry-panel" onSubmit={onSubmit} noValidate>
+          <form className="entry-panel" onSubmit={onSubmit} noValidate
+            onDragOver={(event) => {
+              if (event.dataTransfer.types.includes('Files')) event.preventDefault()
+            }}
+            onDrop={(event) => {
+              const file = event.dataTransfer.files[0]
+              if (!file) return
+              event.preventDefault()
+              selectFile(file)
+            }}
+            onPaste={(event) => {
+              const image = Array.from(event.clipboardData.files).find(({ name }) => isImageFilename(name))
+              if (!image) return
+              event.preventDefault()
+              selectFile(image)
+            }}>
             <label className="field-label motion-in" htmlFor="check-input">Pesan, tautan, atau SHA-256</label>
             <div className="input-frame motion-in">
               <textarea
@@ -139,13 +158,13 @@ export function Home({ draft, activeTool, examples, inputRef, error, recoverWith
               <input ref={fileRef} type="file" accept={imagePicker ? ACCEPTED_IMAGES : ACCEPTED_FILES} aria-label="File pemeriksaan" id="check-file" hidden
                 onChange={(event) => {
                   const file = event.target.files?.[0]
-                  if (file) onDraft({ text: '', file: { name: file.name, size: file.size, payload: file } })
+                  if (file) selectFile(file)
                   event.target.value = ''
                 }} />
               <Button styleKind="secondary" icon="paperclip" onClick={() => fileRef.current?.click()}>
                 {imagePicker ? 'Pilih gambar' : 'Pilih file'}
               </Button>
-              <span className="muted small">{imagePicker ? 'PNG, JPG, WebP · maks. 5 MB' : FILE_HINT}</span>
+              <span className="muted small">{imagePicker ? 'PNG, JPG, WebP · maks. 5 MB. Bisa diseret atau ditempel ke formulir.' : FILE_HINT}</span>
             </div>
 
             <LayoutReveal sizeKey={JSON.stringify([draft.file?.name, error, recoverWithExample])}>

@@ -5,10 +5,10 @@ Jalankan dari folder backend:
 Lalu buka http://127.0.0.1:8000/docs untuk mencoba API-nya langsung.
 """
 
-
+import hashlib
 import os
 import tempfile
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
@@ -231,9 +231,9 @@ def api_check_qr(
         file.file.close()
 
 IMAGE_EXTENSIONS = {
-    "image/jpeg": ".jpg",
-    "image/png": ".png",
-    "image/webp": ".webp",
+    "image/jpeg": (".jpg", "JPEG"),
+    "image/png": (".png", "PNG"),
+    "image/webp": (".webp", "WebP"),
 }
 
 
@@ -250,11 +250,15 @@ def api_check_image(
     file: UploadFile = File(...),
     consent: Annotated[bool, Form()] = False,
     case_report: Annotated[bool, Form()] = False,
+    hash_consent: Annotated[bool, Form()] = False,
+    scope: Annotated[Literal["authenticity", "security", "combined"] | None, Form()] = None,
 ):
     max_size = 5 * 1024 * 1024
+    raw_scores = not case_report and scope is None
+    scope = scope or "combined"
 
     try:
-        if not consent:
+        if not consent and (raw_scores or scope == "authenticity"):
             raise HTTPException(
                 status_code=403,
                 detail="Izin pengiriman gambar belum diberikan."
@@ -286,10 +290,20 @@ def api_check_image(
                 detail="Isi file tidak cocok dengan format gambar yang dipilih."
             )
 
-        result = check_image(image_bytes, "gambar" + IMAGE_EXTENSIONS[file.content_type], consent)
-        if case_report:
-            return to_image_case_report(result, file.filename or "Gambar")
-        return result
+        extension, image_format = IMAGE_EXTENSIONS[file.content_type]
+        if raw_scores:
+            return check_image(image_bytes, "gambar" + extension, consent)
+
+        security = None
+        if scope != "authenticity":
+            sha256 = hashlib.sha256(image_bytes).hexdigest()
+            security = analyze_hash(sha256, hash_consent)
+        authenticity = None
+        if scope != "security" and consent:
+            authenticity = check_image(image_bytes, "gambar" + extension, True)
+        return to_image_case_report(
+            security, authenticity, file.filename or "Gambar", len(image_bytes), image_format, hash_consent, scope=scope,
+        )
 
     finally:
         file.file.close()

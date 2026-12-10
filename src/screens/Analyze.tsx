@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef } from 'react'
-import type { AnalysisPlan, Artifact, CaseReport } from '../analysis/model'
+import type { AnalysisPlan, Artifact, CaseReport, ImageScope } from '../analysis/model'
 import reviewDossier from '../assets/review-dossier.webp'
 import { artifactFamily, artifactIcon, Button, Icon, InlineNotice, StatusBadge } from '../components/ui'
 import { Checkbox } from '../components/primitives/Checkbox'
+import { ImagePreview } from '../components/ImagePreview'
 import { WorkspaceHeader } from '../components/Workspace'
 
 export interface ReviewState {
@@ -11,11 +12,28 @@ export interface ReviewState {
   text: string
   optional: string[]
   consent: boolean
+  approvedExternalChecks: string[]
+  imageScope?: ImageScope
 }
 
 export function defaultReview(plan: AnalysisPlan): ReviewState {
-  return { plan, confirmed: !plan.confirmation, text: plan.confirmation?.initialText ?? '', optional: [], consent: false }
+  return {
+    plan, confirmed: !plan.confirmation, text: plan.confirmation?.initialText ?? '',
+    optional: [], consent: false, approvedExternalChecks: [], imageScope: plan.imageScope,
+  }
 }
+
+export function checksForReview({ plan, imageScope }: ReviewState) {
+  if (imageScope === 'authenticity') return plan.checks.filter(({ method }) => method === 'authenticity')
+  if (imageScope === 'security') return plan.checks.filter(({ method }) => method !== 'authenticity')
+  return plan.checks
+}
+
+const imageScopes = [
+  { value: 'authenticity', label: 'Keaslian gambar', description: 'Cek indikasi gambar buatan AI dan deepfake.' },
+  { value: 'security', label: 'Keamanan file', description: 'Cek format, SHA-256, dan reputasi file.' },
+  { value: 'combined', label: 'Keduanya', description: 'Lihat penilaian keaslian dan keamanan dalam satu laporan.' },
+] as const
 
 export function ArtifactList({ artifacts, confirmed = true }: { artifacts: Artifact[]; confirmed?: boolean }) {
   return (
@@ -28,6 +46,9 @@ export function ArtifactList({ artifacts, confirmed = true }: { artifacts: Artif
             <div className="row-content">
               <strong>{artifact.label}</strong>
               {parent && <span className="small muted">Dari {parent.label.toLowerCase()}</span>}
+              {artifact.imageInfo && <span className="small muted">
+                {artifact.imageInfo.format} · {Math.max(1, Math.round(artifact.imageInfo.size / 1024)).toLocaleString('id-ID')} KB
+              </span>}
               {artifact.kind === 'hash' ? <code>{artifact.displayValue}</code> :
                 <span className="muted">{artifact.extractionStatus === 'needs_confirmation' && !confirmed ? 'Menunggu konfirmasi' : artifact.displayValue}</span>}
             </div>
@@ -43,14 +64,18 @@ interface AnalyzerProps {
   adding: boolean
   onUpdate: (review: ReviewState) => void
   onBack: () => void
-  onRun: (allowExternal: boolean) => void
+  onRun: (allowExternal: boolean, approvedExternalChecks?: string[]) => void
+  preview?: File
   error?: string
 }
 
-export function Analyzer({ review, adding, onUpdate, onBack, onRun, error }: AnalyzerProps) {
-  const { plan, confirmed, text, optional, consent } = review
-  const selected = plan.checks.filter((check) => check.required || optional.includes(check.id))
-  const externalChecks = selected.filter((check) => check.external)
+export function Analyzer({ review, adding, onUpdate, onBack, onRun, error, preview }: AnalyzerProps) {
+  const { plan, confirmed, text, optional, consent, approvedExternalChecks, imageScope } = review
+  const perCheck = plan.externalConsent === 'per-check'
+  const authenticityOnly = imageScope === 'authenticity'
+  const visibleChecks = checksForReview(review)
+  const externalChecks = visibleChecks.filter((check) => check.external && (perCheck || check.required || optional.includes(check.id)))
+  const activeApprovals = externalChecks.filter(({ id }) => approvedExternalChecks.includes(id)).map(({ id }) => id)
   const checksImageAuthenticity = externalChecks.some(({ method }) => method === 'authenticity')
   const expected = plan.confirmation?.exampleText
   const textMatches = expected === undefined || text.trim() === expected.trim()
@@ -79,12 +104,35 @@ export function Analyzer({ review, adding, onUpdate, onBack, onRun, error }: Ana
       />
 
       <div className="workspace-grid review-grid">
+        {imageScope && (
+          <section className="panel screen-panel workspace-wide motion-in" aria-labelledby="image-scope-heading">
+            <h2 id="image-scope-heading">Pilih jenis pemeriksaan</h2>
+            <fieldset className="image-scope-options" aria-labelledby="image-scope-heading">
+              {imageScopes.map(({ value, label, description }) => (
+                <label className="image-scope-option" key={value}>
+                  <input type="radio" name="image-scope" value={value} checked={value === imageScope}
+                    aria-labelledby={`image-scope-label-${value}`} aria-describedby={`image-scope-note-${value}`}
+                    onChange={() => {
+                      const next = { ...review, imageScope: value }
+                      const activeIds = new Set(checksForReview(next).map(({ id }) => id))
+                      onUpdate({ ...next, approvedExternalChecks: approvedExternalChecks.filter((id) => activeIds.has(id)) })
+                    }} />
+                  <span>
+                    <strong id={`image-scope-label-${value}`}>{label}</strong>
+                    <span id={`image-scope-note-${value}`} className="small muted">{description}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          </section>
+        )}
         <section className="panel screen-panel motion-in" aria-labelledby="materials-heading">
           <div className="materials-intro">
             <h2 id="materials-heading">Bahan pemeriksaan</h2>
             <img className="materials-art motion-in" src={reviewDossier} alt="" decoding="async" />
           </div>
           <ArtifactList artifacts={plan.artifacts} confirmed={confirmed} />
+          {preview && <ImagePreview file={preview} />}
           {assetPath?.endsWith('.png') && <img className="fixture-preview" src={assetPath} alt={`Pratinjau simulasi: ${plan.example.title}`} />}
 
           {plan.confirmation && (
@@ -115,17 +163,18 @@ export function Analyzer({ review, adding, onUpdate, onBack, onRun, error }: Ana
         <section className="panel screen-panel motion-in" aria-labelledby="checks-heading">
           <h2 id="checks-heading">Pemeriksaan yang dipilih</h2>
           <ul className="rows">
-            {plan.checks.map((check) => {
+            {visibleChecks.map((check) => {
               const labelId = `check-caption-${check.id}`
+              const checkRequired = check.required || authenticityOnly
               const copy = <span className="row-content">
                 <strong id={labelId}>{check.label}</strong>
                 <span className="small muted">
-                  {check.required ? (check.external ? 'Untuk cakupan lengkap' : 'Cek dasar') : 'Opsional'} · {check.external ? 'Perlu izin' : plan.example.id.startsWith('live-') ? 'Lokal' : 'Lokal (simulasi)'}
+                  {authenticityOnly ? 'Cek utama' : checkRequired ? (check.external ? 'Untuk cakupan lengkap' : 'Cek dasar') : 'Opsional'} · {check.external ? 'Perlu izin' : plan.example.id.startsWith('live-') ? 'Lokal' : 'Lokal (simulasi)'}
                 </span>
               </span>
               return (
                 <li className="detail-row check-plan motion-in" key={check.id}>
-                  {check.required ? (
+                  {checkRequired || (perCheck && check.external) ? (
                     <div className="check-choice-static"><span className={`tile-icon ${check.external ? 'guide-icon' : ''}`}><Icon name={check.external ? 'link' : 'checkList'} /></span>{copy}</div>
                   ) : (
                     <label className="check-choice" htmlFor={`choose-${check.id}`}>
@@ -148,22 +197,41 @@ export function Analyzer({ review, adding, onUpdate, onBack, onRun, error }: Ana
           <section className="panel screen-panel consent-panel workspace-wide motion-in" aria-labelledby="consent-heading">
             <h2 ref={consentHeadingRef} id="consent-heading" tabIndex={-1}><Icon name="lock" />Persetujuan cek eksternal</h2>
             <p>
-              {plan.example.id.startsWith('live-')
+              {authenticityOnly
+                ? 'Cek AI dan deepfake memerlukan izin pengiriman gambar ke Sightengine.'
+                : perCheck
+                ? 'Format dan SHA-256 diperiksa oleh backend CekDulu. Pilih layanan eksternal yang Anda izinkan.'
+                : plan.example.id.startsWith('live-')
                 ? 'Data pemeriksaan akan dikirim ke layanan eksternal jika Anda memberikan izin.'
                 : 'Ini simulasi izin. Data demo tetap di perangkat.'}
             </p>
             {checksImageAuthenticity && <p className="small">Gunakan gambar yang boleh dibagikan. Simpan OTP, kredensial, dan percakapan privat di perangkat Anda.</p>}
-            <div className="consent-details">
+            <div className={perCheck ? 'consent-details provider-consents' : 'consent-details'}>
               {externalChecks.map(({ id, external }) => external && (
-                <dl className="consent-data" key={id}>
-                  <div><dt>Penerima</dt><dd>{external.recipient}</dd></div>
-                  <div><dt>Data</dt><dd>{external.data}</dd></div>
-                  <div><dt>Tujuan</dt><dd>{external.purpose}</dd></div>
-                  <div><dt>Visibilitas</dt><dd>{external.visibility}</dd></div>
-                </dl>
+                <div className={perCheck ? 'provider-consent' : undefined} key={id}>
+                  <dl className="consent-data">
+                    <div><dt>Penerima</dt><dd>{external.recipient}</dd></div>
+                    <div><dt>Data</dt><dd>{external.data}</dd></div>
+                    <div><dt>Tujuan</dt><dd>{external.purpose}</dd></div>
+                    <div><dt>Visibilitas</dt><dd>{external.visibility}</dd></div>
+                  </dl>
+                  {perCheck && (
+                    <label className="consent-choice" htmlFor={`consent-${id}`}>
+                      <Checkbox id={`consent-${id}`} checked={approvedExternalChecks.includes(id)} disabled={!confirmed}
+                        aria-labelledby={`consent-label-${id}`}
+                        onCheckedChange={(checked) => onUpdate({
+                          ...review,
+                          approvedExternalChecks: checked === true
+                            ? [...approvedExternalChecks, id]
+                            : approvedExternalChecks.filter((checkId) => checkId !== id),
+                        })} />
+                      <span id={`consent-label-${id}`}>Izinkan cek lewat {external.recipient}</span>
+                    </label>
+                  )}
+                </div>
               ))}
             </div>
-            <label className="consent-choice" htmlFor="external-consent">
+            {!perCheck && <label className="consent-choice" htmlFor="external-consent">
               <Checkbox id="external-consent" aria-labelledby="external-consent-label" checked={consent} disabled={!confirmed}
                 onCheckedChange={(checked) => onUpdate({ ...review, consent: checked === true })} />
               <span id="external-consent-label">
@@ -171,7 +239,7 @@ export function Analyzer({ review, adding, onUpdate, onBack, onRun, error }: Ana
                   ? 'Saya mengizinkan pengiriman data ke layanan eksternal sesuai cakupan di atas.'
                   : 'Saya menyetujui cakupan cek eksternal dalam simulasi ini.'}
               </span>
-            </label>
+            </label>}
           </section>
         )}
       </div>
@@ -181,19 +249,19 @@ export function Analyzer({ review, adding, onUpdate, onBack, onRun, error }: Ana
         <Button
           ref={startRef}
           suffix="arrow"
-          disabled={!confirmed || (externalChecks.length > 0 && !consent)}
-          onClick={() => onRun(consent && externalChecks.length > 0)}
+          disabled={!confirmed || (authenticityOnly && activeApprovals.length === 0) || (!perCheck && externalChecks.length > 0 && !consent)}
+          onClick={() => perCheck
+            ? onRun(activeApprovals.length > 0, activeApprovals)
+            : onRun(consent && externalChecks.length > 0)}
         >
-          {plan.example.id.startsWith('live-')
+          {authenticityOnly ? 'Cek keaslian gambar' : perCheck && activeApprovals.length === 0 ? 'Periksa secara lokal' : plan.example.id.startsWith('live-')
             ? 'Mulai pemeriksaan'
             : 'Mulai simulasi'}
         </Button>
-        {externalChecks.length > 0 && (
+        {!perCheck && externalChecks.length > 0 && (
           <div className="local-choice">
             <Button styleKind="secondary" disabled={!confirmed} aria-describedby="local-checks-note" onClick={() => onRun(false)}>Lanjutkan tanpa cek eksternal</Button>
-            <p id="local-checks-note" className="small muted">
-              {checksImageAuthenticity ? 'Gambar tetap di perangkat dan cek keaslian dilewati.' : 'Hasil hanya mencakup pemeriksaan lokal.'}
-            </p>
+            <p id="local-checks-note" className="small muted">Hasil hanya mencakup pemeriksaan lokal.</p>
           </div>
         )}
       </div>

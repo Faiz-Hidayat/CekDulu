@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { CaseReport, Check, DemoExample, Evidence, Method, Signal, Verdict } from '../analysis/model'
+import type { AnalysisStatus, Artifact, CaseReport, Check, DemoExample, Evidence, Method, Signal, Verdict } from '../analysis/model'
 import unsafeArt from '../assets/reports/unsafe.webp'
 import suspiciousArt from '../assets/reports/suspicious.webp'
 import notFlaggedArt from '../assets/reports/not-flagged.webp'
@@ -7,6 +7,7 @@ import inconclusiveArt from '../assets/reports/inconclusive.webp'
 import unassessedArt from '../assets/reports/unassessed.webp'
 import { artifactIcon, Button, DateLabel, DemoBadge, Icon, InlineNotice, StatusBadge, VerdictBadge, verdictPresentation } from '../components/ui'
 import { WorkspaceHeader } from '../components/Workspace'
+import { ImagePreview } from '../components/ImagePreview'
 import { ArtifactList, CheckList } from './Analyze'
 
 export interface SavedCase {
@@ -22,11 +23,79 @@ const signalLabels: Record<Signal, string> = {
 }
 const authenticityLabels = {
   possible_ai_generated: 'Kemungkinan dibuat AI', possible_manipulated: 'Kemungkinan dimanipulasi',
-  no_indication: 'Tidak ada indikasi', inconclusive: 'Belum dapat disimpulkan', not_checked: 'Belum diperiksa',
+  no_indication: 'Indikasi AI dan deepfake rendah', inconclusive: 'Belum dapat disimpulkan', not_checked: 'Belum diperiksa',
 }
 
 function formatScore(score?: number) {
-  return score === undefined ? 'Tidak tersedia' : `${(score * 100).toLocaleString('id-ID', { maximumFractionDigits: 2 })}%`
+  if (score === undefined) return 'Tidak tersedia'
+  if (score > 0 && score < 0.0001) return '<0,01%'
+  return `${(score * 100).toLocaleString('id-ID', { maximumFractionDigits: 2 })}%`
+}
+
+const generatorLabels = new Map([
+  ['dalle', 'DALL·E'], ['firefly', 'Firefly'], ['flux', 'Flux'], ['gan', 'GAN'], ['gpt', 'GPT'], ['hidream', 'HiDream'],
+  ['midjourney', 'Midjourney'], ['qwen', 'Qwen'],
+  ['stable_diffusion', 'Stable Diffusion'], ['cosmos', 'Cosmos'], ['z_image', 'Z-Image'],
+  ['other', 'Generator lain'],
+])
+
+function ScoreRows({ rows }: { rows: Array<readonly [string, number | undefined]> }) {
+  return (
+    <ul className="media-scores">
+      {rows.map(([label, score]) => (
+        <li className="media-score" key={label}>
+          <span>{label}</span>
+          <strong>{formatScore(score)}</strong>
+          {score !== undefined && <span className="media-score-track" aria-hidden="true">
+            <span style={{ width: `${score * 100}%` }} />
+          </span>}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function MediaAuthenticity({ artifacts, preview, wide, primaryStatus }:
+  { artifacts: Artifact[]; preview?: File; wide: boolean; primaryStatus?: AnalysisStatus }) {
+  const results = artifacts.filter(({ authenticity }) => authenticity)
+  if (results.length === 0) return null
+
+  return (
+    <section className={`panel screen-panel authenticity-panel motion-in${wide ? ' workspace-wide' : ''}`}
+      aria-labelledby="auth-heading" data-primary={Boolean(primaryStatus)}>
+      <div className="section-heading">
+        <h2 id="auth-heading">Keaslian media</h2>
+        {primaryStatus && <StatusBadge status={primaryStatus} />}
+      </div>
+      <div className="media-content" data-preview={Boolean(preview)}>
+        {preview && <ImagePreview file={preview} />}
+        <div className="media-results">
+          {results.map(({ id, authenticity: result }) => {
+            if (!result) return null
+            const { scores, generators } = result
+            const modelScores = Object.entries(generators ?? {}).sort((a, b) => b[1] - a[1])
+            return (
+              <div className="media-assessment" key={id}>
+                <p className="authenticity-assessment"><Icon name="image" />{authenticityLabels[result.assessment]}</p>
+                {(scores || modelScores.length > 0) && <>
+                  <ScoreRows rows={[['Gambar buatan AI', scores?.aiGenerated], ['Manipulasi wajah (deepfake)', scores?.deepfake]]} />
+                  <p className="small muted">Skor bersumber dari API Sightengine.</p>
+                  {modelScores.length > 0 ? (
+                    <details className="generator-scores">
+                      <summary>Rincian per generator <Icon name="chevron" size={16} /></summary>
+                      <ScoreRows rows={modelScores.map(([name, value]) => [
+                        generatorLabels.get(name) ?? name.replaceAll('_', ' '), value,
+                      ])} />
+                    </details>
+                  ) : <p className="small muted">Respons API Sightengine untuk hasil ini belum menyertakan skor per generator.</p>}
+                </>}
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </section>
+  )
 }
 
 const verdictArtwork = {
@@ -105,8 +174,8 @@ function EvidencePanel({ report }: { report: CaseReport }) {
   )
 }
 
-export function Result({ record, addExample, onAdd, onRetry, onNew, error, onCheckUrl }:
-  { record: SavedCase; addExample?: DemoExample; onAdd: () => void; onRetry: () => void; onNew: () => void; error?: string; onCheckUrl?: (url: string) => void }) {
+export function Result({ record, addExample, onAdd, onRetry, onNew, error, onCheckUrl, preview }:
+  { record: SavedCase; addExample?: DemoExample; preview?: File; onAdd: () => void; onRetry: () => void; onNew: () => void; error?: string; onCheckUrl?: (url: string) => void }) {
   const { report, example } = record
   const qrUrl = report.artifacts.find(
   (artifact) => artifact.kind === 'url'
@@ -134,7 +203,10 @@ const canCheckQrUrl =
   }, [nextRetry, retryable.length])
 
   const retryWaiting = retryable.length > 0 && nextRetry > now
-  const authenticity = report.artifacts.filter(({ authenticity }) => authenticity)
+  const imageResult = report.artifacts.some(({ imageInfo }) => imageInfo)
+  const authenticityOnly = report.imageScope === 'authenticity'
+  const authenticityPanel = <MediaAuthenticity artifacts={report.artifacts} preview={preview} wide={imageResult}
+    primaryStatus={authenticityOnly ? report.status : undefined} />
 
   return (
     <>
@@ -146,10 +218,11 @@ const canCheckQrUrl =
       />
 
       <div className="workspace-grid report-grid">
-        <div className="workspace-stack">
+        {authenticityOnly ? authenticityPanel : <div className="workspace-stack">
           <section className="panel result-panel motion-in" aria-labelledby="verdict-heading">
             <div className={`verdict-band tone-${visual.tone}`}>
               <div className="verdict-content">
+                {imageResult && <p className="verdict-scope small">Keamanan file gambar</p>}
                 <span className="verdict-icon motion-in"><Icon name={visual.icon} size={28} /></span>
                 <h2 id="verdict-heading" className="motion-in">{visual.label}</h2>
                 <StatusBadge status={report.status} />
@@ -169,26 +242,10 @@ const canCheckQrUrl =
             </div>
           </section>
 
-          {authenticity.length > 0 && (
-            <section className="panel screen-panel authenticity-panel motion-in" aria-labelledby="auth-heading">
-              <h2 id="auth-heading">Keaslian media</h2>
-              {authenticity.map((artifact) => artifact.authenticity && (
-                <div key={artifact.id}>
-                  <p className="authenticity-assessment"><Icon name="image" />{authenticityLabels[artifact.authenticity.assessment]}</p>
-                  {artifact.authenticity.scores && (
-                    <div className="small">
-                      <p>Skor gambar AI: <strong>{formatScore(artifact.authenticity.scores.aiGenerated)}</strong></p>
-                      <p>Skor deepfake: <strong>{formatScore(artifact.authenticity.scores.deepfake)}</strong></p>
-                      <p className="muted">Skor indikasi bukan bukti mutlak keaslian atau keamanan gambar.</p>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </section>
-          )}
-        </div>
+          {!imageResult && authenticityPanel}
+        </div>}
 
-        <section className="panel screen-panel coverage-panel motion-in" aria-labelledby="coverage-heading">
+        <section className={`panel screen-panel coverage-panel motion-in${authenticityOnly ? ' workspace-wide' : ''}`} aria-labelledby="coverage-heading">
           <h2 id="coverage-heading">Cakupan pemeriksaan</h2>
           <CheckList report={report} />
           {retryable.length > 0 && (
@@ -199,6 +256,7 @@ const canCheckQrUrl =
           )}
         </section>
 
+        {imageResult && !authenticityOnly && authenticityPanel}
         <section className="panel screen-panel workspace-wide motion-in" aria-labelledby="result-artifacts">
           <h2 id="result-artifacts">Bahan yang diperiksa</h2>
           <ArtifactList artifacts={report.artifacts} />
@@ -217,10 +275,10 @@ const canCheckQrUrl =
               Periksa reputasi URL
             </Button>
           )}
-          <Button icon="plus" styleKind="secondary" onClick={onAdd} disabled={!addExample}>Tambah bahan</Button>
+          {report.mode === 'mock' && <Button icon="plus" styleKind="secondary" onClick={onAdd} disabled={!addExample}>Tambah bahan</Button>}
           <Button suffix="arrow" onClick={onNew}>Cek baru</Button>
         </div>
-        {!addExample && <p className="small muted action-note">Bahan tambahan tersedia pada contoh tangkapan layar lowongan.</p>}
+        {report.mode === 'mock' && !addExample && <p className="small muted action-note">Bahan tambahan tersedia pada contoh tangkapan layar lowongan.</p>}
       </div>
     </>
   )

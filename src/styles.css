@@ -99,8 +99,9 @@ main:focus { outline: none; }
   background: var(--surface);
   color: var(--primary);
   transform: translateY(-160%);
+  opacity: 0;
 }
-.skip-link:focus { transform: translateY(0); }
+.skip-link:focus { transform: translateY(0); opacity: 1; }
 
 .app-header { border-bottom: 1px solid var(--divider); background: var(--canvas); }
 .header-inner {

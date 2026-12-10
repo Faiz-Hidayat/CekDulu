@@ -10,7 +10,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 
 from cekdulu.models import (
-    COMPLETED, FAILED, INCONCLUSIVE, RATE_LIMITED, NOT_FLAGGED, STRONG_FLAG, SUSPICIOUS, UNSAFE, WARNING,
+    COMPLETED, FAILED, INCONCLUSIVE, NOT_CHECKED, NOT_FLAGGED, RATE_LIMITED, STRONG_FLAG, SUSPICIOUS, UNSAFE, WARNING,
     Check, Report,
 )
 
@@ -250,20 +250,90 @@ def to_url_case_report(result, url):
 
 
 
-def to_image_case_report(result, filename):
-    now = datetime.now(timezone.utc).isoformat()
-    artifact_id = "live-image"
+def _image_security_report(security, filename, size, image_format, hash_consent):
+    report = to_file_case_report(security, filename, size, artifact_id="live-image")
+    now = report["createdAt"]
+    artifact = report["artifacts"][0]
+
+    format_attempt = str(uuid.uuid4())
+    report["checks"].insert(0, {
+        "id": "check-image-format",
+        "artifactId": artifact["id"],
+        "label": "Validasi format gambar",
+        "source": SOURCE,
+        "method": "static",
+        "required": True,
+        "status": "completed",
+        "coverage": "covered",
+        "attemptId": format_attempt,
+    })
+    report["evidence"].insert(0, {
+        "id": "image-format",
+        "checkId": "check-image-format",
+        "attemptId": format_attempt,
+        "signal": "unknown",
+        "finding": f"Tanda format file cocok dengan {image_format}.",
+        "retrievedAt": now,
+        "limitations": ["Cek ini membaca tanda format file. Teks, tautan, dan kode QR dalam gambar berada di luar cakupannya."],
+    })
+    reputation_check = next(check for check in report["checks"] if check["id"] == "check-file-reputation")
+    reputation_check["consent"] = {
+        "data": "Hash SHA-256 gambar",
+        "recipient": "VirusTotal",
+        "purpose": "Mencocokkan reputasi file gambar",
+        "visibility": "Hanya hash yang dikirim ke VirusTotal",
+        "decision": "granted" if hash_consent else "declined",
+    }
+    if report["verdict"] == INCONCLUSIVE:
+        if not hash_consent:
+            reason = "Reputasi VirusTotal dilewati karena izin belum diberikan."
+        else:
+            reason = reputation_check.get("reason", "VirusTotal belum memiliki hasil pemindaian yang cukup.")
+        report["summary"] = f"Format dan SHA-256 sudah diperiksa. {reason}"
+    return report
+
+
+def to_image_case_report(security, result, filename, size, image_format, hash_consent, *, scope):
+    if scope == "authenticity":
+        report = {
+            "id": str(uuid.uuid4()),
+            "createdAt": datetime.now(timezone.utc).isoformat(),
+            "mode": "live",
+            "verdict": None,
+            "summary": "",
+            "artifacts": [{
+                "id": "live-image", "displayValue": filename, "extractionStatus": "not_needed",
+            }],
+            "checks": [],
+            "evidence": [],
+            "actions": [],
+        }
+    else:
+        report = _image_security_report(security, filename, size, image_format, hash_consent)
+
+    report["imageScope"] = scope
+    artifact = report["artifacts"][0]
+    artifact.update(
+        kind="screenshot",
+        label="Gambar yang diperiksa",
+        imageInfo={"format": image_format, "size": size},
+    )
+    if scope == "security":
+        return report
+
+    now = report["createdAt"]
     check_id = "check-image-authenticity"
     attempt_id = str(uuid.uuid4())
-    available = result["status"] == "completed"
+    available = result is not None and result["status"] == "completed"
     ai_generated = result.get("ai_generated") if available else None
     deepfake = result.get("deepfake") if available else None
+    generators = result.get("ai_generators") if available else None
     scores = {
         name: score for name, score in (("aiGenerated", ai_generated), ("deepfake", deepfake))
         if score is not None
     }
 
-    assessment = "inconclusive"
+    assessment = "not_checked" if result is None else "inconclusive"
     if deepfake is not None and deepfake >= 0.8:
         assessment = "possible_manipulated"
     elif ai_generated is not None and ai_generated >= 0.8:
@@ -272,7 +342,7 @@ def to_image_case_report(result, filename):
         assessment = "no_indication"
 
     evidence = []
-    if scores:
+    if scores or generators:
         evidence.append({
             "id": "image-scores",
             "checkId": check_id,
@@ -290,57 +360,49 @@ def to_image_case_report(result, filename):
     authenticity = {"assessment": assessment, "evidenceIds": [item["id"] for item in evidence]}
     if scores:
         authenticity["scores"] = scores
+    if generators:
+        authenticity["generators"] = generators
+    artifact["authenticity"] = authenticity
 
     check = {
         "id": check_id,
-        "artifactId": artifact_id,
+        "artifactId": artifact["id"],
         "label": "Tinjau keaslian gambar",
         "source": "Sightengine",
         "method": "authenticity",
-        "required": True,
-        "attemptId": attempt_id,
+        "required": scope == "authenticity",
         "consent": {
             "data": "Isi file gambar yang dipilih",
             "recipient": "Sightengine",
             "purpose": "Mendeteksi indikasi gambar AI dan deepfake",
-            "visibility": "File gambar dikirim ke layanan pihak ketiga melalui API",
-            "decision": "granted",
+            "visibility": "File gambar dan metadata yang melekat dikirim ke Sightengine",
+            "decision": "granted" if result is not None else "declined",
         },
     }
-    if len(scores) == 2:
-        check.update(status="completed", coverage="covered")
-    elif scores:
-        check.update(status="partial", coverage="covered", reason="Sebagian skor tidak tersedia.")
+    if result is None:
+        check.update(status=None, coverage="not_checked", reason="Izin pengiriman gambar belum diberikan.")
+    elif len(scores) == 2:
+        check.update(status="completed", coverage="covered", attemptId=attempt_id)
+    elif scores or generators:
+        check.update(status="partial", coverage="covered", attemptId=attempt_id, reason="Sebagian skor tidak tersedia.")
     else:
         check.update(
-            status="failed", coverage="unavailable",
+            status="failed", coverage="unavailable", attemptId=attempt_id,
             reason=result.get("reason") or "Skor Sightengine tidak dapat diperoleh.",
         )
+    if scope == "authenticity":
+        report["status"] = check["status"] or "partial"
+    elif result is not None and check["status"] != "completed":
+        report["status"] = "partial"
 
-    return {
-        "id": str(uuid.uuid4()),
-        "createdAt": now,
-        "mode": "live",
-        "status": check["status"],
-        "verdict": None,
-        "summary": check.get("reason") or "Pemeriksaan keaslian gambar selesai.",
-        "artifacts": [{
-            "id": artifact_id, "kind": "screenshot", "label": "Gambar yang diperiksa",
-            "displayValue": filename, "extractionStatus": "not_needed", "authenticity": authenticity,
-        }],
-        "checks": [check],
-        "evidence": evidence,
-        "actions": [{
-            "text": "Verifikasi sumber gambar sebelum mempercayai atau membagikannya.",
-            "evidenceIds": authenticity["evidenceIds"],
-        }],
-    }
+    report["checks"].append(check)
+    report["evidence"].extend(evidence)
+    return report
 
 
-def to_file_case_report(result, filename, size):
+def to_file_case_report(result, filename, size, *, artifact_id="live-file"):
     now = datetime.now(timezone.utc).isoformat()
     attempt_id = str(uuid.uuid4())
-    artifact_id = "live-file"
     verdict = result["verdict"]
 
     artifacts = [{
@@ -353,17 +415,22 @@ def to_file_case_report(result, filename, size):
     "verdict": verdict
 }]
 
-    reason = result["reputation"].get("reason", "")
-    checks = [
-        check_entry(replace(
+    reputation = result["reputation"]
+    checks = []
+    for check in result["checks"]:
+        is_reputation = check.id == "check-file-reputation"
+        entry = check_entry(replace(
             check,
             artifact_id=artifact_id,
-            source="VirusTotal" if check.id == "check-file-reputation" else "",
-            method="lookup" if check.id == "check-file-reputation" else "static",
-            reason=reason if check.id == "check-file-reputation" else "",
+            source="VirusTotal" if is_reputation else "",
+            method="lookup" if is_reputation else "static",
+            reason=reputation.get("reason", "") if is_reputation else "",
         ), attempt_id)
-        for check in result["checks"]
-    ]
+        if is_reputation and check.status == NOT_CHECKED:
+            entry["coverage"] = reputation.get(
+                "coverage", "no_data" if reputation["status"] == "completed" else "not_checked",
+            )
+        checks.append(entry)
 
     evidence = [{
         "id": "file-hash",
@@ -382,15 +449,26 @@ def to_file_case_report(result, filename, size):
     }]
 
     for item in result["evidence"]:
-        evidence.append({
+        entry = {
             "id": item.id,
             "checkId": item.check_id,
             "attemptId": attempt_id,
             "signal": item.signal,
             "finding": item.finding,
             "retrievedAt": now,
-            "limitations": item.limitations
-        })
+            "limitations": item.limitations,
+        }
+        if item.check_id == "check-file-reputation":
+            entry["limitations"] = [
+                *item.limitations,
+                "Reputasi berlaku untuk hash file ini dan mengikuti catatan yang tersedia di VirusTotal.",
+            ]
+            if reputation["status"] == "completed":
+                entry["rawResult"] = (
+                    f"Berbahaya {reputation['malicious']} · Mencurigakan {reputation['suspicious']} · "
+                    f"Tidak berbahaya {reputation['harmless']} · Tidak terdeteksi {reputation['undetected']}"
+                )
+        evidence.append(entry)
 
     flagged_ids = [
         item.id for item in result["evidence"]

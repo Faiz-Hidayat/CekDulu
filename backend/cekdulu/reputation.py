@@ -84,7 +84,8 @@ def check_file_reputation(sha256, consent=False):
     if not api_key:
         return {
             "status": "not_checked",
-            "reason": "API key belum tersedia."
+            "coverage": "unavailable",
+            "reason": "API key VirusTotal belum tersedia."
         }
 
     endpoint = f"https://www.virustotal.com/api/v3/files/{sha256}"
@@ -97,13 +98,15 @@ def check_file_reputation(sha256, consent=False):
         response = requests.get(
             endpoint,
             headers=headers,
-            timeout=15
+            timeout=15,
+            allow_redirects=False,
         )
 
         if response.status_code == 404:
             return {
                 "status": "not_checked",
-                "reason": "File belum ditemukan dalam database."
+                "coverage": "no_data",
+                "reason": "Hash file belum ditemukan di VirusTotal."
             }
 
         if response.status_code == 429:
@@ -115,24 +118,21 @@ def check_file_reputation(sha256, consent=False):
         if response.status_code != 200:
             return {
                 "status": "error",
-                "reason": f"API error: {response.status_code}"
+                "reason": f"VirusTotal tidak dapat menyelesaikan cek (HTTP {response.status_code})."
             }
 
         data = response.json()
         stats = data["data"]["attributes"]["last_analysis_stats"]
 
-        return {
-            "status": "completed",
-            "malicious": stats.get("malicious", 0),
-            "suspicious": stats.get("suspicious", 0),
-            "harmless": stats.get("harmless", 0),
-            "undetected": stats.get("undetected", 0)
-        }
+        counts = {name: stats[name] for name in ("malicious", "suspicious", "harmless", "undetected")}
+        if any(type(value) is not int or value < 0 for value in counts.values()):
+            raise ValueError("Invalid file reputation counts")
+        return {"status": "completed", **counts}
 
-    except requests.RequestException:
+    except (requests.RequestException, KeyError, TypeError, ValueError):
         return {
             "status": "error",
-            "reason": "Gagal terhubung ke VirusTotal."
+            "reason": "Data reputasi file tidak dapat diperoleh dari VirusTotal."
         }
 
 

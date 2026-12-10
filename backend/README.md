@@ -41,11 +41,13 @@ Dokumentasi API interaktif: http://127.0.0.1:8000/docs
 
 ## Memeriksa keaslian gambar
 
-Pilih **Pesan & tangkapan layar**, lalu unggah JPG, PNG, atau WebP hingga 5 MB dan tinjau pemeriksaan.
-Setelah pengguna menyetujui pengiriman, backend meminta skor gambar AI dan deepfake ke Sightengine.
-Atur `SIGHTENGINE_API_USER` dan `SIGHTENGINE_API_SECRET` pada lingkungan proses backend untuk memakai penyedia.
-Pengguna yang memilih **Lanjutkan tanpa cek eksternal** mendapat laporan dilewati dan gambar tetap di browser.
-Skor tersedia pada **Keaslian media**, terpisah dari penilaian keamanan.
+Unggah JPG, PNG, atau WebP hingga 5 MB dari beranda. Gambar juga bisa diseret atau ditempel ke formulir.
+Di halaman **Tinjau pemeriksaan**, pilih **Keaslian gambar**, **Keamanan file**, atau **Keduanya**.
+Backend memeriksa format dan menghitung SHA-256. Pengguna dapat memberi izin terpisah untuk lookup hash di VirusTotal dan pengiriman gambar ke Sightengine.
+Simpan `SIGHTENGINE_API_USER` dan `SIGHTENGINE_API_SECRET` di `backend/.env`, lalu jalankan ulang backend.
+Nilai yang sudah diatur pada lingkungan proses diprioritaskan. Git mengabaikan file `.env`.
+Tambahkan `VIRUSTOTAL_API_KEY` untuk lookup hash. Tanpa izin, kunci, atau catatan reputasi, keamanan file tampil sebagai **Belum dapat disimpulkan**.
+Skor AI, deepfake, dan rincian per generator yang tersedia tampil pada **Keaslian media**.
 
 ## Batasan
 

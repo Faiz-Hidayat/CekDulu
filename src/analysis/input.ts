@@ -5,6 +5,10 @@ export const ACCEPTED_IMAGES = '.png,.jpg,.jpeg,.webp'
 export const ACCEPTED_FILES = `${ACCEPTED_IMAGES},.txt,.pdf`
 export const FILE_HINT = 'PNG, JPG, WebP, TXT, PDF · maks. 5 MB'
 
+export function isImageFilename(name: string): boolean {
+  return /\.(png|jpe?g|webp)$/i.test(name)
+}
+
 export const validationExamples: DemoExample[] = [
   {
     id: 'file_too_large', title: 'Validasi · file terlalu besar', detail: 'Contoh file yang melewati batas ukuran demo.', specialist: 'file',

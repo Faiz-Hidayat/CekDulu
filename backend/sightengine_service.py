@@ -1,4 +1,5 @@
 import os
+import re
 import requests
 
 
@@ -47,8 +48,18 @@ def check_image(image_bytes, filename, consent=False):
     if not isinstance(scores, dict):
         return failure
 
-    return {
+    report = {
         "status": "completed",
         "ai_generated": _score(scores.get("ai_generated")),
         "deepfake": _score(scores.get("deepfake")),
     }
+    candidates = scores.get("ai_generators")
+    if isinstance(candidates, dict):
+        generators = []
+        for name, value in candidates.items():
+            score = _score(value)
+            if isinstance(name, str) and re.fullmatch(r"[a-z0-9_-]{1,40}", name) and score is not None:
+                generators.append((name, score))
+        if generators:
+            report["ai_generators"] = dict(sorted(generators, key=lambda entry: (-entry[1], entry[0]))[:30])
+    return report

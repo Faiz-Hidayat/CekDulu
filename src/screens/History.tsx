@@ -12,13 +12,14 @@ interface HistoryProps {
 
 export function History({ cases, onOpen, onDelete, onNew }: HistoryProps) {
   const hasCases = cases.length > 0
+  const hasLiveCases = cases.some(({ report }) => report.mode === 'live')
 
   return (
     <div className="history-workspace">
       <WorkspaceHeader
         stage="history"
         title="Riwayat pemeriksaan"
-        description="Hasil simulasi pada sesi ini. Riwayat kosong saat halaman dimuat ulang."
+        description={`Hasil ${hasLiveCases ? 'pemeriksaan' : 'simulasi'} pada sesi ini. Riwayat kosong saat halaman dimuat ulang.`}
       />
 
       <section className="history-archive" aria-labelledby="history-session">
@@ -48,13 +49,15 @@ export function History({ cases, onOpen, onDelete, onNew }: HistoryProps) {
                     <div className="history-meta small muted">
                       {artifactLabels && <span className="history-materials">{artifactLabels}</span>}
                       <DateLabel value={report.createdAt} variant="chip" />
-                      <DemoBadge />
+                      <DemoBadge live={report.mode === 'live'} />
                       {example.preview && <span className="history-preview">Pratinjau P1</span>}
                     </div>
                   </div>
 
                   <div className="history-badges">
-                    <VerdictBadge verdict={report.verdict} />
+                    {report.imageScope === 'authenticity' ? (
+                      <span className="badge tone-process"><Icon name="image" size={15} />Keaslian gambar</span>
+                    ) : <VerdictBadge verdict={report.verdict} />}
                     <StatusBadge status={report.status} />
                   </div>
 

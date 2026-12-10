@@ -6,6 +6,7 @@ export type Method = 'context' | 'extraction' | 'lookup' | 'static' | 'dynamic' 
 export type Signal = 'strong_flag' | 'warning' | 'no_flag' | 'unknown'
 export type Specialist = 'message' | 'url' | 'file'
 export type LiveFileTool = 'file' | 'qr' | 'image'
+export type ImageScope = 'authenticity' | 'security' | 'combined'
 
 export interface Artifact {
   id: string
@@ -15,11 +16,13 @@ export interface Artifact {
   displayValue: string
   extractionStatus: 'not_needed' | 'needs_confirmation' | 'confirmed'
   sha256?: string
+  imageInfo?: { format: string; size: number }
   verdict?: Verdict
   authenticity?: {
     assessment: 'possible_ai_generated' | 'possible_manipulated' | 'no_indication' | 'inconclusive' | 'not_checked'
     evidenceIds: string[]
     scores?: { aiGenerated?: number; deepfake?: number }
+    generators?: Record<string, number>
   }
 }
 
@@ -71,6 +74,7 @@ export interface CaseReport {
   id: string
   createdAt: string
   mode: 'mock' | 'live'
+  imageScope?: ImageScope
   status: AnalysisStatus
   verdict: Verdict | null
   summary: string
@@ -97,6 +101,8 @@ export interface AnalysisPlan {
   example: DemoExample
   artifacts: Artifact[]
   checks: CheckPlan[]
+  externalConsent?: 'per-check'
+  imageScope?: ImageScope
   confirmation?: {
     label: string
     initialText?: string
@@ -107,6 +113,8 @@ export interface AnalysisPlan {
 export interface AnalysisRequest {
   exampleId: string
   allowExternal: boolean
+  approvedExternalChecks?: string[]
+  imageScope?: ImageScope
   optionalChecks: string[]
   confirmed: boolean
   existing?: CaseReport
