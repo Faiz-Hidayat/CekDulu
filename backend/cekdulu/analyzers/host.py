@@ -202,10 +202,16 @@ def analyze_host(raw, consent=False, get=http_get):
         checks = [rdap_check, abuse_check]
 
     # Tanpa izin atau IP lokal: tidak ada yang dikirim ke luar.
+    skip_reason = ""
     if kind == "ip" and not _is_public_ip(target):
-        add(rdap_check, UNKNOWN, "Alamat IP ini privat atau lokal, jadi tidak diperiksa ke layanan luar.")
+        skip_reason = "Alamat IP ini privat atau lokal, jadi tidak diperiksa ke layanan luar."
     elif not consent:
-        add(rdap_check, UNKNOWN, "Pengguna belum memberikan izin untuk memeriksa ke layanan luar.")
+        skip_reason = "Pengguna belum memberikan izin untuk memeriksa ke layanan luar."
+
+    if skip_reason:
+        add(rdap_check, UNKNOWN, skip_reason)
+        for check in checks:
+            check.reason = skip_reason      # ditampilkan di setiap cek yang dilewati
     elif kind == "domain":
         dns = lookup_dns(target, get)
         if dns["status"] == "completed":

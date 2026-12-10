@@ -146,3 +146,9 @@ def test_host_case_report_bentuk_sama_dengan_case_report():
     check_ids = {c["id"] for c in data["checks"]}
     assert all(e["checkId"] in check_ids for e in data["evidence"])
     assert {"id", "createdAt", "mode", "status", "summary", "actions"} <= data.keys()
+
+
+def test_cek_host_yang_dilewati_menyebut_alasan():
+    data = to_host_case_report(analyze_host("promo.example", consent=False))
+    assert all(c["reason"] == "Pengguna belum memberikan izin untuk memeriksa ke layanan luar."
+               for c in data["checks"])

@@ -12,13 +12,13 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSepa
 
 const tools: { id: Specialist; label: string; icon: IconName; hint: string }[] = [
   { id: 'message', label: 'Pesan & tangkapan layar', icon: 'message', hint: 'Tempel pesan atau pilih gambar untuk cek keamanan dan keaslian.' },
-  { id: 'url', label: 'Tautan & QR', icon: 'qr', hint: 'Tempel URL atau pilih gambar QR.' },
+  { id: 'url', label: 'Tautan & QR', icon: 'qr', hint: 'Tempel URL, domain, atau alamat IP, atau pilih gambar QR.' },
   { id: 'file', label: 'File & hash', icon: 'file', hint: 'Tempel SHA-256 atau pilih file contoh.' },
 ]
 
 const clearExample = 'clear-example'
 const validationIds = new Set(validationExamples.map(({ id }) => id))
-const inputHints = [{ id: 'all', hint: 'Tempel pesan, tautan, atau hash file di sini…' }, ...tools]
+const inputHints = [{ id: 'all', hint: 'Tempel pesan, tautan, domain, atau hash file di sini…' }, ...tools]
 
 interface HomeProps {
   draft: Draft

@@ -16,7 +16,7 @@ Proyek kelompok DDP1 (Dasar-Dasar Pemrograman 1). Logika inti (validasi, ekstrak
 | Cek file & hash | SHA-256 dihitung lokal; hanya hash yang dikirim ke VirusTotal | Live, reputasi perlu izin + kunci |
 | Pemeriksaan gambar | Pilih cek keaslian (AI dan deepfake), keamanan file (format, SHA-256, dan reputasi), atau keduanya | Live, setiap penyedia perlu izin + kunci |
 | Cek password bocor | Hash SHA-1 di browser; hanya 5 karakter awal hash dikirim ke HIBP (k-anonymity) | Live (browser) |
-| Konteks domain/IP | DNS (DoH), umur domain (RDAP), reputasi IP (AbuseIPDB) | API saja (`/api/check-host`) |
+| Konteks domain/IP | Tempel domain atau IP saja: DNS (DoH), umur domain (RDAP), reputasi IP (AbuseIPDB). Hanya konteks, verdict maksimal `SUSPICIOUS` | Live, perlu izin; AbuseIPDB perlu kunci |
 | Contoh simulasi | Fixture sintetis bertanda **DEMO/SIMULASI** untuk semua status hasil | Demo tanpa kunci |
 
 ## Arsitektur
@@ -120,7 +120,7 @@ Perintah ini menjalankan typecheck TypeScript lalu build produksi. Uji UI otomat
 - Deteksi pesan berbasis aturan kata kunci, bisa keliru pada konteks yang tidak biasa. Misalnya "transfer ke rekening resmi" tetap ditandai.
 - Reputasi hanya dari satu penyedia (VirusTotal). Kalau URL atau hash tidak ada di database, hasilnya `INCONCLUSIVE`, bukan aman.
 - Ekstraksi teks dari tangkapan layar (OCR) dan metadata APK baru tersedia di mode demo.
-- Cek domain/IP belum punya tampilan di web; gunakan `/api/check-host` lewat `/docs`.
+- Cek domain/IP hanya memberi konteks (umur domain, DNS, laporan IP), tidak pernah menyimpulkan `UNSAFE`.
 - Riwayat hanya disimpan sementara di browser dan hilang saat halaman dimuat ulang.
 
 ## Dokumen

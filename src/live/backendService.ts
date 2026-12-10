@@ -1,5 +1,5 @@
 import { createUUID } from '../uuid'
-import type { AnalysisService, CaseReport, DemoExample, LiveFileTool } from '../analysis/model'
+import type { AnalysisPlan, AnalysisService, CaseReport, DemoExample, LiveFileTool } from '../analysis/model'
 import { mockAnalysis } from '../mock/service'
 import { imageArtifact, imageAuthenticityCheck, imageChecks, imageReputationCheck } from './imagePlan'
 
@@ -40,6 +40,41 @@ function isSha256(text: string): boolean {
   return SHA256_PATTERN.test(text.trim())
 }
 
+// Sama dengan DOMAIN_PATTERN di backend/cekdulu/analyzers/host.py.
+const DOMAIN_PATTERN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i
+const IPV4_PATTERN = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/
+
+type HostTarget = { kind: 'domain' | 'ip'; value: string; local: boolean }
+
+// IPv4 yang tidak diperiksa ke layanan luar (privat, lokal, dokumentasi).
+function isLocalIPv4(ip: string): boolean {
+  const [a, b, c] = ip.split('.').map(Number)
+  return a === 10 || a === 127 || a === 0 ||
+    (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
+    (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127) ||
+    (a === 192 && b === 0 && c === 2) || (a === 198 && b === 51 && c === 100) ||
+    (a === 203 && b === 0 && c === 113)
+}
+
+function isIPv6(text: string): boolean {
+  if (!text.includes(':') || !/^[0-9a-f:.]+$/i.test(text)) return false
+  try {
+    new URL(`http://[${text}]/`)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Domain atau alamat IP saja (tanpa skema, path, atau spasi). Selain itu null. */
+function parseHost(text: string): HostTarget | null {
+  const value = text.trim().replace(/\.$/, '').toLowerCase()
+  if (IPV4_PATTERN.test(value)) return { kind: 'ip', value, local: isLocalIPv4(value) }
+  if (isIPv6(value)) return { kind: 'ip', value, local: value === '::1' || /^f[cd]|^fe80/.test(value) }
+  if (DOMAIN_PATTERN.test(value)) return { kind: 'domain', value, local: false }
+  return null
+}
+
 function isUrl(text: string): boolean {
   try {
     const url = new URL(text.trim())
@@ -58,7 +93,11 @@ function liveExample(id: string, text: string): DemoExample {
       ? 'Hash SHA-256 yang diperiksa'
       : isUrl(text)
         ? 'URL yang diperiksa'
-        : 'Pesan yang ditempel',
+        : parseHost(text)?.kind === 'domain'
+          ? 'Domain yang diperiksa'
+          : parseHost(text)
+            ? 'Alamat IP yang diperiksa'
+            : 'Pesan yang ditempel',
     detail: 'LIVE · Dianalisis oleh backend Python lokal.',
     specialist: 'message',
     input: { kind: 'text', value: text },
@@ -248,6 +287,50 @@ export const backendAnalysis: AnalysisService = {
       }
     }
 
+    const host = parseHost(text)
+    if (host) {
+      const artifact = {
+        id: 'live-host',
+        kind: 'url' as const,
+        label: host.kind === 'domain' ? 'Domain yang diperiksa' : 'Alamat IP yang diperiksa',
+        displayValue: host.value,
+        extractionStatus: 'not_needed' as const,
+      }
+      const visibility = 'Hanya nama domain/alamat IP yang dikirim ke layanan publik pihak ketiga. Situsnya tidak dibuka.'
+      const checks: AnalysisPlan['checks'] = host.kind === 'domain'
+        ? [
+            {
+              id: 'check-host-dns', artifactId: artifact.id, label: 'Pemeriksaan DNS',
+              source: 'Cloudflare DNS (DoH)', method: 'lookup', required: true,
+              external: { data: 'Nama domain', recipient: 'Cloudflare DNS', purpose: 'Mencari alamat IP yang dipakai domain', visibility },
+            },
+            {
+              id: 'check-host-rdap', artifactId: artifact.id, label: 'Data pendaftaran (RDAP)',
+              source: 'RDAP (rdap.org)', method: 'lookup', required: true,
+              external: { data: 'Nama domain', recipient: 'rdap.org', purpose: 'Melihat kapan domain didaftarkan', visibility },
+            },
+          ]
+        : host.local
+          ? [{
+              id: 'check-host-rdap', artifactId: artifact.id, label: 'Data blok IP (RDAP)',
+              source: 'Backend Python CekDulu (lokal)', method: 'static', required: true,
+            }]
+          : [
+              {
+                id: 'check-host-rdap', artifactId: artifact.id, label: 'Data blok IP (RDAP)',
+                source: 'RDAP (rdap.org)', method: 'lookup', required: true,
+                external: { data: 'Alamat IP', recipient: 'rdap.org', purpose: 'Melihat nama jaringan dan negara blok IP', visibility },
+              },
+              {
+                id: 'check-host-abuseipdb', artifactId: artifact.id, label: 'Reputasi IP (AbuseIPDB)',
+                source: 'AbuseIPDB', method: 'lookup', required: true,
+                external: { data: 'Alamat IP', recipient: 'AbuseIPDB', purpose: 'Melihat laporan penyalahgunaan IP', visibility },
+              },
+            ]
+
+      return { example: liveExample(exampleId, text), artifacts: [artifact], checks }
+    }
+
     if (isUrl(text)) {
       const url = {
         id: 'live-url',
@@ -391,7 +474,9 @@ export const backendAnalysis: AnalysisService = {
       ? ['/api/check-hash', { sha256: text.trim(), consent }]
       : isUrl(text)
         ? ['/api/check-url', { url: text.trim(), consent }]
-        : ['/api/check-message', { text, consent }]
+        : parseHost(text)
+          ? ['/api/check-host', { target: text.trim(), consent }]
+          : ['/api/check-message', { text, consent }]
 
     let response: Response
     try {
