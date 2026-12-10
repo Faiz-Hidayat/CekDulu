@@ -82,8 +82,17 @@ export function App({ service }: { service: AnalysisService }) {
     setBusy(true)
     setError(undefined)
     try {
-      const example = await matchExample(draft, service.examples)
+      let example = await matchExample(draft, service.examples)
       if (ticket !== preparation.current) return
+      // Pesan bebas yang bukan contoh demo: kirim ke backend Python kalau tersedia.
+      if (!example && !draft.file && service.createLive) example = service.createLive(draft.text.trim())
+      if (!example && draft.file?.payload && service.createLiveFile) {
+        if (activeTool === 'file') {
+          example = service.createLiveFile(draft.file.payload, 'file')
+        } else if (activeTool === 'url') {
+          example = service.createLiveFile(draft.file.payload, 'qr')
+        }
+      }
       if (!example) {
         setError({ message: 'Bahan ini belum punya hasil simulasi.', recovery: 'examples' })
         return
@@ -121,7 +130,30 @@ export function App({ service }: { service: AnalysisService }) {
       if (currentJob.current === job) currentJob.current = null
     }
   }
+  async function checkQrUrl(url: string) {
+    if (!service.createLive) return
 
+    const ticket = ++preparation.current
+    setError(undefined)
+
+    try {
+      const example = service.createLive(url)
+      const plan = await service.prepare(example.id)
+
+      if (ticket === preparation.current) {
+        navigate({
+          name: 'analyzer',
+          review: defaultReview(plan),
+        })
+      }
+    } catch {
+      if (ticket === preparation.current) {
+        setError({
+          message: 'URL dari QR Code belum dapat disiapkan.',
+        })
+      }
+    }
+  }
   async function addMaterial(record: SavedCase, exampleId: string) {
     const ticket = ++preparation.current
     try {
@@ -147,7 +179,9 @@ export function App({ service }: { service: AnalysisService }) {
             <button type="button" onClick={() => navigate({ name: 'history' })} aria-current={view.name === 'history' ? 'page' : undefined}>Riwayat</button>
             <button type="button" onClick={() => navigate({ name: 'password' })} aria-current={view.name === 'password' ? 'page' : undefined}>Cek password</button>
           </nav>
-          <DemoBadge />
+          {view.name === 'result' && (
+            <DemoBadge live={view.record.report.mode === 'live'} />
+          )}
         </div>
       </header>
 
@@ -174,13 +208,16 @@ export function App({ service }: { service: AnalysisService }) {
             }, update, signal))
           }} />}
 
-        {view.name === 'progress' && <Progress report={view.report} onCancel={() => {
+        {view.name === 'progress' && <Progress
+          report={view.report}
+          plannedChecks={view.back.name === 'analyzer' ? view.back.review.plan.checks : undefined}
+          onCancel={() => {
           const back = view.back.name === 'analyzer' && view.back.previous ? { name: 'result' as const, record: view.back.previous } : view.back
           setAnnouncement('Simulasi dibatalkan.')
           navigate(back)
         }} />}
 
-        {view.name === 'result' && <Result key={view.record.report.id} record={view.record} addExample={addExample} error={error?.message}
+        {view.name === 'result' && <Result key={view.record.report.id} record={view.record} addExample={addExample} onCheckUrl={checkQrUrl} error={error?.message}
           onNew={newCase} onAdd={() => { if (addId) void addMaterial(view.record, addId) }}
           onRetry={() => { void execute(view.record.example, view, (update, signal) => service.retry(view.record.example.id, view.record.report, update, signal)) }} />}
 

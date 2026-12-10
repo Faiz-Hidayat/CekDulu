@@ -1,3 +1,4 @@
+import { createUUID } from '../uuid'
 import type { AnalysisRequest, AnalysisService, CaseReport, Check, Evidence } from '../analysis/model'
 import { fixtures } from './fixtures'
 import type { Fixture, FixtureOutcome } from './fixture-types'
@@ -29,7 +30,7 @@ function pause(milliseconds: number, signal: AbortSignal): Promise<void> {
 function materialize(outcome: FixtureOutcome, check: Check, time: string): { check: Check; evidence: Evidence[] } {
   const value = outcome.checks[check.id]
   if (!value) throw new Error('Hasil cek untuk contoh ini belum tersedia.')
-  const attemptId = check.attemptId ?? crypto.randomUUID()
+  const attemptId = check.attemptId ?? createUUID()
   const retryAt = value.retryDelayMs === undefined ? undefined : new Date(Date.parse(time) + value.retryDelayMs).toISOString()
 
   return {
@@ -48,7 +49,7 @@ function makeChecks(fixture: Fixture, request: AnalysisRequest): Check[] {
       status: active ? 'pending' : null,
       coverage: 'not_checked',
       reason: !selected ? 'Cek opsional dilewati.' : !approved ? 'Dilewati karena izin belum diberikan.' : undefined,
-      attemptId: active ? crypto.randomUUID() : undefined,
+      attemptId: active ? createUUID() : undefined,
       consent: external && { ...external, decision: !selected ? 'pending' : approved ? 'granted' : 'declined' },
     }
   })
@@ -92,7 +93,7 @@ export const mockAnalysis: AnalysisService = {
       extractionStatus: artifact.extractionStatus === 'needs_confirmation' && request.confirmed ? 'confirmed' as const : artifact.extractionStatus,
     }))
     const progress: CaseReport = {
-      id: prior?.id ?? crypto.randomUUID(),
+      id: prior?.id ?? createUUID(),
       createdAt: prior?.createdAt ?? new Date().toISOString(),
       mode: 'mock',
       status: 'pending',
@@ -133,7 +134,7 @@ export const mockAnalysis: AnalysisService = {
     if (targets.size === 0) throw new Error('Tunggu hingga cek dapat diulang.')
 
     const pending = report.checks.map((check): Check => targets.has(check.id) ? {
-      ...check, status: 'pending', coverage: 'not_checked', reason: undefined, attemptId: crypto.randomUUID(),
+      ...check, status: 'pending', coverage: 'not_checked', reason: undefined, attemptId: createUUID(),
     } : check)
     await showProgress({ ...report, status: 'pending', checks: pending }, onUpdate, signal, 660)
     const time = new Date().toISOString()

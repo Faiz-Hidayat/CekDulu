@@ -42,12 +42,12 @@
   --file-surface: #fff0b5;
   --process: #564258;
   --process-surface: #f5edf4;
-  --unsafe: #8d2839;
-  --unsafe-surface: #fdecef;
-  --suspicious: #764600;
-  --suspicious-surface: #fff2d6;
-  --not-flagged: #25505c;
-  --not-flagged-surface: #e9f3f4;
+  --unsafe: #a32639;
+  --unsafe-surface: #fce3e5;
+  --suspicious: #92600c;
+  --suspicious-surface: #fff1d2;
+  --not-flagged: #24633d;
+  --not-flagged-surface: #e6f3e9;
   --inconclusive: #544960;
   --inconclusive-surface: #f2edf5;
   --gutter: 16px;
@@ -684,4 +684,30 @@ dd { margin: 0; color: var(--muted); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Error notice */
+.notice-error {
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #e5aab3;
+  border-radius: 12px;
+}
+
+.notice-error .icon {
+  flex-shrink: 0;
+}
+
+.notice-error .notice-content {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.notice-error .notice-title {
+  font-size: 1rem;
+  font-weight: 600;
 }

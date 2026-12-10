@@ -26,3 +26,9 @@ __pycache__/
 node_modules/
 dist/
 /output/playwright/
+
+# File pengujian manual
+/backend/contoh.txt
+/backend/contoh_qr.png
+/backend/contoh_qr_text.png
+/backend/contoh_kosong.png

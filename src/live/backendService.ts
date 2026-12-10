@@ -1,0 +1,286 @@
+import { createUUID } from '../uuid'
+import type { AnalysisService, CaseReport, DemoExample } from '../analysis/model'
+import { mockAnalysis } from '../mock/service'
+
+// Alamat backend Python (FastAPI). Bisa diganti lewat file .env: VITE_BACKEND_URL=...
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL ?? 'http://127.0.0.1:8000'
+const LIVE_PREFIX = 'live-'
+
+// Teks pesan yang sedang diperiksa, disimpan per id kasus live.
+const liveTexts = new Map<string, string>()
+const liveFiles = new Map<string, File>()
+const liveFileTools = new Map<string, 'file' | 'qr'>()
+
+function isLive(id: string) {
+  return id.startsWith(LIVE_PREFIX)
+}
+
+function isUrl(text: string): boolean {
+  try {
+    const url = new URL(text.trim())
+
+    return url.protocol === 'http:' ||
+           url.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+function liveExample(id: string, text: string): DemoExample {
+  return {
+    id,
+    title: isUrl(text)
+      ? 'URL yang diperiksa'
+      : 'Pesan yang ditempel',
+    detail: 'LIVE · Dianalisis oleh backend Python lokal.',
+    specialist: 'message',
+    input: { kind: 'text', value: text },
+  }
+}
+function liveFileExample(
+  id: string,
+  file: File,
+  tool: 'file' | 'qr' = 'file'
+): DemoExample {
+  return {
+    id,
+    title: tool === 'qr'
+      ? 'QR Code yang diperiksa'
+      : 'File yang diperiksa',
+    detail: 'LIVE · Dianalisis oleh backend Python lokal.',
+    specialist: 'file',
+    input: {
+      kind: 'file',
+      name: file.name,
+      mime: file.type,
+      size: file.size,
+    },
+  }
+}
+/**
+ * Service gabungan:
+ * - Contoh demo bawaan tetap memakai fixture simulasi (mockAnalysis).
+ * - Pesan bebas yang diketik pengguna dikirim ke backend Python.
+ */
+export const backendAnalysis: AnalysisService = {
+  examples: mockAnalysis.examples,
+
+  createLive(text) {
+    const id = `${LIVE_PREFIX}${createUUID()}`
+    liveTexts.set(id, text)
+    return liveExample(id, text)
+  },
+
+    createLiveFile(file, tool = 'file') {
+    const id = `${LIVE_PREFIX}${createUUID()}`
+    liveFiles.set(id, file)
+    liveFileTools.set(id, tool)
+    return liveFileExample(id, file, tool)
+  },
+
+  async prepare(exampleId) {
+    if (!isLive(exampleId)) return mockAnalysis.prepare(exampleId)
+    const text = liveTexts.get(exampleId) ?? ''
+
+    const file = liveFiles.get(exampleId)
+
+        const tool = liveFileTools.get(exampleId) ?? 'file'
+
+    if (file && tool === 'qr') {
+      const artifact = {
+        id: 'live-qr',
+        kind: 'qr' as const,
+        label: 'QR Code yang diperiksa',
+        displayValue: file.name,
+        extractionStatus: 'not_needed' as const,
+      }
+
+      return {
+        example: liveFileExample(exampleId, file, tool),
+        artifacts: [artifact],
+        checks: [
+          {
+            id: 'check-qr-decode',
+            artifactId: artifact.id,
+            label: 'Pembacaan QR Code',
+            source: 'Backend Python CekDulu (lokal)',
+            method: 'static',
+            required: true,
+          },
+        ],
+      }
+    }
+
+    if (file) {
+      const artifact = {
+        id: 'live-file',
+        kind: 'file' as const,
+        label: 'File yang diperiksa',
+        displayValue: file.name,
+        extractionStatus: 'not_needed' as const,
+      }
+
+      return {
+        example: liveFileExample(exampleId, file),
+        artifacts: [artifact],
+        checks: [
+          {
+            id: 'check-file-hash',
+            artifactId: artifact.id,
+            label: 'Perhitungan SHA-256',
+            source: 'Backend Python CekDulu (lokal)',
+            method: 'static',
+            required: true,
+          },
+          {
+            id: 'check-file-reputation',
+            artifactId: artifact.id,
+            label: 'Pemeriksaan reputasi file',
+            source: 'VirusTotal',
+            method: 'lookup',
+            required: true,
+            external: {
+              data: 'Hash SHA-256 file',
+              recipient: 'VirusTotal',
+              purpose: 'Memeriksa reputasi file',
+              visibility: 'Hanya hash yang dikirim, bukan isi file',
+            },
+          },
+        ],
+      }
+    }
+
+    if (isUrl(text)) {
+      const url = {
+        id: 'live-url',
+        kind: 'url' as const,
+        label: 'URL yang diperiksa',
+        displayValue: text.trim(),
+        extractionStatus: 'not_needed' as const,
+      }
+
+      return {
+        example: liveExample(exampleId, text),
+        artifacts: [url],
+        checks: [
+          {
+            id: 'check-url-local',
+            artifactId: url.id,
+            label: 'Pemeriksaan karakteristik URL',
+            source: 'Backend Python CekDulu (lokal)',
+            method: 'static',
+            required: true,
+          },
+
+          {
+            id: 'check-url-reputation',
+            artifactId: url.id,
+            label: 'Pemeriksaan reputasi URL',
+            source: 'VirusTotal',
+            method: 'lookup',
+            required: true,
+            external: {
+              data: 'URL yang dimasukkan pengguna',
+              recipient: 'VirusTotal',
+              purpose: 'Memeriksa reputasi dan indikasi URL berbahaya',
+              visibility: 'URL dikirim ke layanan pihak ketiga melalui API',
+            },
+          },
+
+        ],
+      }
+    }
+
+    const message = {
+      id: 'live-message', kind: 'message' as const, label: 'Pesan yang ditempel',
+      displayValue: text, extractionStatus: 'not_needed' as const,
+    }
+    return {
+      example: liveExample(exampleId, text),
+      artifacts: [message],
+      checks: [{
+        id: 'check-message-context', artifactId: message.id, label: 'Tinjau konteks pesan',
+        source: 'Backend Python CekDulu (lokal)', method: 'context', required: true,
+      }],
+    }
+  },
+
+  async run(request, onUpdate, signal) {
+    if (!isLive(request.exampleId)) return mockAnalysis.run(request, onUpdate, signal)
+
+    const file = liveFiles.get(request.exampleId)
+    const tool = liveFileTools.get(request.exampleId) ?? 'file'
+
+    if (file) {
+      const formData = new FormData()
+      formData.append('file', file)
+      formData.append('consent', String(tool !== 'qr' && request.allowExternal === true))
+
+      let response: Response
+
+      try {
+        response = await fetch(`${BACKEND_URL}${tool === 'qr' ? '/api/check-qr' : '/api/check-file'}`, {
+          method: 'POST',
+          body: formData,
+          signal,
+        })
+      } catch (failure) {
+        if (signal.aborted) throw failure
+        throw new Error('Layanan pemeriksaan tidak dapat dihubungi. Silakan coba lagi dalam beberapa saat.')
+      }
+
+      if (!response.ok) {
+        const error = await response.json().catch(() => null)
+
+        throw new Error(
+          typeof error?.detail === 'string'
+            ? error.detail
+            : tool === 'qr'
+              ? 'QR Code tidak dapat diperiksa.'
+              : 'Backend menolak file ini. Periksa ukuran dan isi file.'
+        )
+      }
+
+      return await response.json() as CaseReport
+    }
+
+    const text = liveTexts.get(request.exampleId)
+    if (!text) throw new Error('Pesan tidak ditemukan. Ulangi dari awal.')
+
+
+const urlInput = isUrl(text)
+
+const endpoint = urlInput
+  ? '/api/check-url'
+  : '/api/check-message'
+
+const body = urlInput
+  ? { url: text.trim(), consent: request.allowExternal === true }
+  : { text }
+
+let response: Response
+try {
+  response = await fetch(`${BACKEND_URL}${endpoint}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  })
+
+    } catch (failure) {
+      if (signal.aborted) throw failure
+      throw new Error('Layanan pemeriksaan tidak dapat dihubungi. Silakan coba lagi dalam beberapa saat.')
+    }
+    if (!response.ok) throw new Error('Backend menolak pesan ini. Periksa panjang dan isi pesan.')
+    return await response.json() as CaseReport
+  },
+
+  async retry(exampleId, report, onUpdate, signal) {
+    if (isLive(exampleId)) throw new Error('Cek ulang belum tersedia untuk pesan live.')
+    return mockAnalysis.retry(exampleId, report, onUpdate, signal)
+  },
+
+  nextExample(exampleId) {
+    return isLive(exampleId) ? undefined : mockAnalysis.nextExample(exampleId)
+  },
+}

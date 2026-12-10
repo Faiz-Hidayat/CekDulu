@@ -101,9 +101,22 @@ function EvidencePanel({ report }: { report: CaseReport }) {
   )
 }
 
-export function Result({ record, addExample, onAdd, onRetry, onNew, error }:
-  { record: SavedCase; addExample?: DemoExample; onAdd: () => void; onRetry: () => void; onNew: () => void; error?: string }) {
+export function Result({ record, addExample, onAdd, onRetry, onNew, error, onCheckUrl }:
+  { record: SavedCase; addExample?: DemoExample; onAdd: () => void; onRetry: () => void; onNew: () => void; error?: string; onCheckUrl?: (url: string) => void }) {
   const { report, example } = record
+  const qrUrl = report.artifacts.find(
+  (artifact) => artifact.kind === 'url'
+)
+
+const canCheckQrUrl =
+  report.mode === 'live' &&
+  report.artifacts.some((artifact) => artifact.kind === 'qr') &&
+  qrUrl !== undefined &&
+  report.checks.some(
+    (check) =>
+      check.id === 'check-url-reputation' &&
+      check.coverage === 'not_checked'
+  )
   const visual = report.verdict ? verdictPresentation[report.verdict] : { label: 'Keamanan belum dinilai', icon: 'unknown' as const, tone: 'process' }
   const artworkState = report.verdict ?? 'UNASSESSED'
   const retryable = report.checks.filter(({ retryable }) => retryable)
@@ -125,7 +138,7 @@ export function Result({ record, addExample, onAdd, onRetry, onNew, error }:
         stage="result"
         title="Hasil pemeriksaan"
         description={example.preview ? `Pratinjau P1 · ${example.title}` : example.title}
-        meta={<><DateLabel value={report.createdAt} variant="chip" /><DemoBadge /></>}
+        meta={<><DateLabel value={report.createdAt} variant="chip" /><DemoBadge live={report.mode === 'live'} /></>}
       />
 
       <div className="workspace-grid report-grid">
@@ -183,6 +196,14 @@ export function Result({ record, addExample, onAdd, onRetry, onNew, error }:
       {error && <InlineNotice danger>{error}</InlineNotice>}
       <div className="workspace-actions motion-in">
         <div className="action-row report-actions">
+          {canCheckQrUrl && qrUrl && onCheckUrl && (
+            <Button
+              styleKind="secondary"
+              onClick={() => onCheckUrl(qrUrl.displayValue)}
+            >
+              Periksa reputasi URL
+            </Button>
+          )}
           <Button icon="plus" styleKind="secondary" onClick={onAdd} disabled={!addExample}>Tambah bahan</Button>
           <Button suffix="arrow" onClick={onNew}>Cek baru</Button>
         </div>

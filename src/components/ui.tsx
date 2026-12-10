@@ -52,12 +52,29 @@ export function Button({ children, styleKind = 'primary', icon, suffix, classNam
   )
 }
 
-export function DemoBadge() {
-  return <span className="demo-badge motion-in"><Icon name="flask" size={15} />DEMO/SIMULASI</span>
+export function DemoBadge({ live = false }: { live?: boolean }) {
+  return (
+    <span className="demo-badge motion-in">
+      <Icon name={live ? "link" : "flask"} size={15} />
+      {live ? 'PEMERIKSAAN LIVE' : 'DEMO/SIMULASI'}
+    </span>
+  )
 }
 
 export function InlineNotice({ children, danger = false, id }: { children: ReactNode; danger?: boolean; id?: string }) {
-  return <p className={`notice motion-in ${danger ? 'notice-error' : ''}`} id={id} role={danger ? 'alert' : undefined}><Icon name={danger ? 'warning' : 'info'} size={18} /><span>{children}</span></p>
+  return (
+    <p
+      className={`notice motion-in ${danger ? 'notice-error' : ''}`}
+      id={id}
+      role={danger ? 'alert' : undefined}
+    >
+      <Icon name={danger ? 'warning' : 'info'} size={danger ? 22 : 18} />
+      <span className="notice-content">
+        {danger && <strong className="notice-title">Terjadi masalah</strong>}
+        <span>{children}</span>
+      </span>
+    </p>
+  )
 }
 
 export const artifactIcon: Record<ArtifactKind, IconName> = {
