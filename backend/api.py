@@ -155,7 +155,9 @@ def api_check_file(
     file: UploadFile = File(...),
     consent: bool = Form(False)
 ):
-    max_size = 10 * 1024 * 1024
+    # APK asli biasanya lebih besar dari dokumen; hanya manifest-nya yang dibaca.
+    is_apk = (file.filename or "").lower().endswith(".apk")
+    max_size = (30 if is_apk else 10) * 1024 * 1024
     total_size = 0
     temp_path = None
 
@@ -176,7 +178,7 @@ def api_check_file(
                 if total_size > max_size:
                     raise HTTPException(
                         status_code=413,
-                        detail="Ukuran file maksimal 10 MB."
+                        detail="Ukuran APK maksimal 30 MB." if is_apk else "Ukuran file maksimal 10 MB."
                     )
 
                 temp_file.write(chunk)

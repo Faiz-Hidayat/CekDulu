@@ -10,6 +10,7 @@ import re
 import zipfile
 
 from cekdulu.reputation import check_file_reputation, check_opentip, opentip_finding
+from cekdulu.analyzers.apk import analyze_apk
 
 from cekdulu.models import (
     Check, Evidence,
@@ -229,6 +230,15 @@ def analyze_file(file_path, consent=False, filename=""):
     result["evidence"].insert(0, Evidence("file-type", "check-file-type", signal, finding, limitations=limitations))
     result["findings"].insert(0, finding)
     result["file_type"] = file_type
+
+    # APK: baca izin dari AndroidManifest.xml secara statis (tidak dipasang/dijalankan).
+    if file_type == "apk":
+        check, item, meta = analyze_apk(file_path)
+        result["checks"].append(check)
+        result["evidence"].insert(1, item)
+        result["findings"].insert(1, item.finding)
+        result["apk"] = meta
+
     result["verdict"] = decide_verdict(result["checks"], result["evidence"])
     return result
 

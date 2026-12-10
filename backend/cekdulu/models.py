@@ -35,6 +35,7 @@ class Evidence:
     finding: str           # penjelasan untuk pengguna (bahasa Indonesia)
     quote: str = ""        # potongan teks asli yang jadi dasar bukti
     limitations: list[str] = field(default_factory=list)
+    raw: str = ""          # ringkasan data mentah untuk "Lihat bukti" (mis. izin APK)
 
 
 @dataclass

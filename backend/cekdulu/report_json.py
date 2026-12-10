@@ -500,6 +500,8 @@ def to_file_case_report(result, filename, size, *, artifact_id="live-file"):
             "retrievedAt": now,
             "limitations": item.limitations,
         }
+        if item.raw:
+            entry["rawResult"] = item.raw
         if item.check_id == "check-file-reputation":
             entry["limitations"] = [
                 *item.limitations,
