@@ -23,11 +23,13 @@ from cekdulu.report_json import (
     to_qr_case_report,
     to_host_case_report,
     to_hash_case_report,
+    to_email_case_report,
 )
 from cekdulu.analyzers.url import analyze_url
 from cekdulu.analyzers.host import analyze_host
 from cekdulu.analyzers.ocr import extract_text
 from cekdulu.incident import incident_plan, scenario_list
+from cekdulu.analyzers.eml import MAX_EMAIL_BYTES, EmailError, check_email
 from cekdulu.analyzers.file import analyze_file, analyze_hash, is_sha256
 from cekdulu.analyzers.qr import analyze_qr
 from cekdulu.settings import load_env
@@ -202,6 +204,24 @@ def api_check_file(
             os.remove(temp_path)
 
         file.file.close()
+
+@app.post("/api/check-email")
+def api_check_email(file: UploadFile = File(...), consent: bool = Form(False)):
+    """Email .eml: header, isi, tautan (reputasi hanya dengan izin), dan lampiran (hash lokal)."""
+    try:
+        data = file.file.read(MAX_EMAIL_BYTES + 1)
+    finally:
+        file.file.close()
+    if not data:
+        raise HTTPException(status_code=422, detail="File kosong.")
+    if len(data) > MAX_EMAIL_BYTES:
+        raise HTTPException(status_code=413, detail="Ukuran email maksimal 10 MB.")
+    try:
+        result = check_email(data, consent)
+    except EmailError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return to_email_case_report(result, file.filename or "email.eml")
+
 
 @app.post("/api/check-qr")
 def api_check_qr(

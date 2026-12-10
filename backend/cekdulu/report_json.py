@@ -130,6 +130,8 @@ def to_case_report(report: Report, text: str, source: str = "paste", source_name
         }
         if item.quote:
             entry["rawResult"] = f"Kutipan: “{item.quote}”"
+        if item.raw:
+            entry["rawResult"] = item.raw
         evidence.append(entry)
 
     flagged_ids = [item.id for item in report.evidence if item.signal in (STRONG_FLAG, WARNING)]
@@ -147,6 +149,34 @@ def to_case_report(report: Report, text: str, source: str = "paste", source_name
         "evidence": evidence,
         "actions": [{"text": ACTION_TEXT[report.verdict], "evidenceIds": flagged_ids}],
     }
+
+def to_email_case_report(result: dict, filename: str) -> dict:
+    """Email (.eml): Email -> Isi email -> Tautan, plus lampiran sebagai bahan terpisah."""
+    report = result["report"]
+    data = to_case_report(report, result["display_text"])
+    message = next(artifact for artifact in data["artifacts"] if artifact["id"] == "live-message")
+    message.update(label="Isi email", parentId="live-email")
+    subject = result["subject"]
+    email = {
+        "id": "live-email",
+        "kind": "file",
+        "label": "Email (.eml)",
+        "displayValue": f"{subject} · dari {result['from']}" if subject else safe_filename(filename),
+        "extractionStatus": "not_needed",
+        "verdict": report.verdict,
+    }
+    attachments = [{
+        "id": f"live-attachment-{number}",
+        "kind": "file",
+        "label": f"Lampiran {number}",
+        "parentId": "live-email",
+        "displayValue": item["name"],
+        "extractionStatus": "not_needed",
+        "sha256": item["sha256"],
+    } for number, item in enumerate(result["attachments"], start=1)]
+    data["artifacts"] = [email, *data["artifacts"], *attachments]
+    return data
+
 
 HOST_SOURCES = {
     "check-host-dns": ("Cloudflare DNS (DoH)", "lookup"),
