@@ -66,3 +66,35 @@ def test_model_asli_membaca_pesan_sintetis():
     result = extract_text(png(["Transfer biaya admin segera", "https://lowongan.example/daftar"]))
     assert result["status"] == "completed"
     assert "https://lowongan.example/daftar" in result["text"]
+
+
+# --- Asal bukti: Tangkapan layar -> Teks -> Tautan --------------------------------
+
+from cekdulu.pipeline import check_message
+from cekdulu.report_json import safe_filename, to_case_report
+
+
+def test_laporan_menyebut_tangkapan_layar_sebagai_asal_teks():
+    text = "Transfer biaya admin segera ke https://lowongan.example/daftar"
+    data = to_case_report(check_message(text), text, "screenshot", "C:\\Users\\kak\\Pictures\\chat lowongan.png")
+    kinds = [a["kind"] for a in data["artifacts"]]
+    assert kinds[:2] == ["screenshot", "message"]
+    shot, message = data["artifacts"][0], data["artifacts"][1]
+    assert shot["displayValue"] == "chat lowongan.png"          # tanpa folder pengguna
+    assert message["parentId"] == "live-screenshot" and message["extractionStatus"] == "confirmed"
+    link = next(a for a in data["artifacts"] if a["kind"] == "url")
+    assert link["parentId"] == "live-message"
+    assert data["checks"][0]["id"] == "check-screenshot-ocr" and data["checks"][0]["method"] == "extraction"
+    assert data["verdict"] == "SUSPICIOUS"
+
+
+def test_pesan_biasa_tidak_berubah():
+    data = to_case_report(check_message("Halo, besok kuliah jam 8"), "Halo, besok kuliah jam 8")
+    assert [a["kind"] for a in data["artifacts"]] == ["message"]
+    assert all(c["id"] != "check-screenshot-ocr" for c in data["checks"])
+
+
+def test_nama_file_dibersihkan():
+    assert safe_filename("../../rahasia/\x00foto.png") == "foto.png"
+    assert safe_filename("") == "Gambar"
+    assert len(safe_filename("a" * 300 + ".png")) == 120

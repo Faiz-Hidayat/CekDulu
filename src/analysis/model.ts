@@ -120,6 +120,21 @@ export interface AnalysisRequest {
   existing?: CaseReport
 }
 
+/** Asal teks yang diperiksa bila bukan ketikan/tempelan langsung. */
+export interface TextSource {
+  kind: 'screenshot'
+  name: string
+}
+
+/** Hasil OCR lokal dari backend (/api/extract-text). */
+export interface ExtractedText {
+  status: 'completed' | 'empty' | 'unavailable' | 'failed'
+  text: string
+  lines: number
+  confidence: number | null
+  reason: string
+}
+
 export interface AnalysisService {
   examples: readonly DemoExample[]
   prepare(exampleId: string): Promise<AnalysisPlan>
@@ -127,8 +142,11 @@ export interface AnalysisService {
   retry(exampleId: string, report: CaseReport, onUpdate: (report: CaseReport) => void, signal: AbortSignal): Promise<CaseReport>
   nextExample(exampleId: string): string | undefined
 
-  /** Opsional: buat kasus live dari teks bebas. */
-  createLive?(text: string): DemoExample
+  /** Opsional: buat kasus live dari teks bebas (source: asal teks, mis. hasil OCR tangkapan layar). */
+  createLive?(text: string, source?: TextSource): DemoExample
+
+  /** Opsional: baca teks dari gambar secara lokal di backend (OCR). */
+  extractText?(file: File, signal?: AbortSignal): Promise<ExtractedText>
 
   /** Opsional: buat kasus live dari file yang di-upload. */
   createLiveFile?(file: File, tool?: LiveFileTool): DemoExample

@@ -1,4 +1,4 @@
-import type { DemoExample } from './model'
+import type { DemoExample, TextSource } from './model'
 
 export const MAX_FILE_SIZE = 5 * 1024 * 1024
 export const ACCEPTED_IMAGES = '.png,.jpg,.jpeg,.webp'
@@ -24,6 +24,8 @@ export interface Draft {
   text: string
   file?: { name: string; size: number; payload?: File }
   exampleId?: string
+  /** Teks berasal dari OCR tangkapan layar dan sudah bisa dikoreksi pengguna. */
+  source?: TextSource
 }
 
 export function exampleDraft(example: DemoExample): Draft {

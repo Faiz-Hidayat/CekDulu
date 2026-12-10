@@ -1,5 +1,5 @@
 import { createUUID } from '../uuid'
-import type { AnalysisPlan, AnalysisService, CaseReport, DemoExample, LiveFileTool } from '../analysis/model'
+import type { AnalysisPlan, AnalysisService, CaseReport, DemoExample, ExtractedText, LiveFileTool, TextSource } from '../analysis/model'
 import { mockAnalysis } from '../mock/service'
 import { imageArtifact, imageAuthenticityCheck, imageChecks, imageReputationCheck } from './imagePlan'
 
@@ -9,6 +9,8 @@ const LIVE_PREFIX = 'live-'
 
 // Teks pesan yang sedang diperiksa, disimpan per id kasus live.
 const liveTexts = new Map<string, string>()
+// Asal teks (mis. OCR tangkapan layar), agar laporan menunjukkan Tangkapan layar → Teks.
+const liveSources = new Map<string, TextSource>()
 const liveFiles = new Map<string, File>()
 const liveFileTools = new Map<string, LiveFileTool>()
 const fileEndpoints: Record<LiveFileTool, string> = {
@@ -86,10 +88,12 @@ function isUrl(text: string): boolean {
   }
 }
 
-function liveExample(id: string, text: string): DemoExample {
+function liveExample(id: string, text: string, source?: TextSource): DemoExample {
   return {
     id,
-    title: isSha256(text)
+    title: source
+      ? 'Tangkapan layar yang diperiksa'
+      : isSha256(text)
       ? 'Hash SHA-256 yang diperiksa'
       : isUrl(text)
         ? 'URL yang diperiksa'
@@ -131,10 +135,28 @@ function liveFileExample(
 export const backendAnalysis: AnalysisService = {
   examples: mockAnalysis.examples,
 
-  createLive(text) {
+  createLive(text, source) {
     const id = `${LIVE_PREFIX}${createUUID()}`
     liveTexts.set(id, text)
-    return liveExample(id, text)
+    if (source) liveSources.set(id, source)
+    return liveExample(id, text, source)
+  },
+
+  async extractText(file, signal) {
+    const formData = new FormData()
+    formData.append('file', file)
+    let response: Response
+    try {
+      response = await fetch(`${BACKEND_URL}/api/extract-text`, { method: 'POST', body: formData, signal })
+    } catch (failure) {
+      if (signal?.aborted) throw failure
+      throw new Error('Layanan pembaca teks tidak dapat dihubungi. Pastikan backend berjalan.')
+    }
+    if (!response.ok) {
+      const body = await response.json().catch(() => null) as { detail?: unknown } | null
+      throw new Error(typeof body?.detail === 'string' ? body.detail : 'Teks pada gambar belum dapat dibaca.')
+    }
+    return await response.json() as ExtractedText
   },
 
   createLiveFile(file, tool = 'file') {
@@ -248,7 +270,8 @@ export const backendAnalysis: AnalysisService = {
       }
     }
 
-    if (isSha256(text)) {
+    const fromScreenshot = liveSources.has(exampleId)
+    if (!fromScreenshot && isSha256(text)) {
       const hash = {
         id: 'live-file',
         kind: 'hash' as const,
@@ -287,7 +310,7 @@ export const backendAnalysis: AnalysisService = {
       }
     }
 
-    const host = parseHost(text)
+    const host = fromScreenshot ? null : parseHost(text)
     if (host) {
       const artifact = {
         id: 'live-host',
@@ -331,7 +354,7 @@ export const backendAnalysis: AnalysisService = {
       return { example: liveExample(exampleId, text), artifacts: [artifact], checks }
     }
 
-    if (isUrl(text)) {
+    if (!fromScreenshot && isUrl(text)) {
       const url = {
         id: 'live-url',
         kind: 'url' as const,
@@ -372,9 +395,16 @@ export const backendAnalysis: AnalysisService = {
       }
     }
 
+    const source = liveSources.get(exampleId)
+    const screenshot = source && {
+      id: 'live-screenshot', kind: 'screenshot' as const, label: 'Tangkapan layar',
+      displayValue: source.name, extractionStatus: 'confirmed' as const,
+    }
     const message = {
-      id: 'live-message', kind: 'message' as const, label: 'Pesan yang ditempel',
-      displayValue: text, extractionStatus: 'not_needed' as const,
+      id: 'live-message', kind: 'message' as const,
+      label: screenshot ? 'Teks dari tangkapan layar' : 'Pesan yang ditempel',
+      displayValue: text, extractionStatus: screenshot ? 'confirmed' as const : 'not_needed' as const,
+      ...(screenshot ? { parentId: screenshot.id } : {}),
     }
     // Tautan di pesan ikut diperiksa backend. Daftar ini hanya untuk pratinjau
     // dan permintaan izin; backend tetap yang menentukan tautan mana yang dicek.
@@ -384,9 +414,13 @@ export const backendAnalysis: AnalysisService = {
       parentId: message.id, displayValue: link, extractionStatus: 'not_needed' as const,
     }))
     return {
-      example: liveExample(exampleId, text),
-      artifacts: [message, ...linkArtifacts],
+      example: liveExample(exampleId, text, source),
+      artifacts: [...(screenshot ? [screenshot] : []), message, ...linkArtifacts],
       checks: [
+        ...(screenshot ? [{
+          id: 'check-screenshot-ocr', artifactId: screenshot.id, label: 'Baca teks tangkapan layar',
+          source: 'OCR lokal CekDulu', method: 'extraction' as const, required: true,
+        }] : []),
         {
           id: 'check-message-context', artifactId: message.id, label: 'Tinjau konteks pesan',
           source: 'Backend Python CekDulu (lokal)', method: 'context', required: true,
@@ -470,7 +504,10 @@ export const backendAnalysis: AnalysisService = {
 
 
     const consent = request.allowExternal === true
-    const [endpoint, body] = isSha256(text)
+    const source = liveSources.get(request.exampleId)
+    const [endpoint, body] = source
+      ? ['/api/check-message', { text, consent, source: source.kind, source_name: source.name }]
+      : isSha256(text)
       ? ['/api/check-hash', { sha256: text.trim(), consent }]
       : isUrl(text)
         ? ['/api/check-url', { url: text.trim(), consent }]

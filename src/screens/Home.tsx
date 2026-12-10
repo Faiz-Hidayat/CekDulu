@@ -1,6 +1,7 @@
 import { Fragment, useRef, useState } from 'react'
 import type { ExternalChoice } from '../analysis/consent'
 import { TermsCheckbox } from './Policy'
+import './ocr.css'
 import type { FormEvent, RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import scanBackdrop from '../assets/cekdulu-scan-backdrop.webp'
@@ -37,9 +38,11 @@ interface HomeProps {
   choice?: ExternalChoice
   onChoose: (choice: ExternalChoice) => void
   onOpenPolicy: () => void
+  /** Baca teks dari gambar terlampir dengan OCR lokal (hanya untuk file nyata, bukan contoh). */
+  onExtractText?: () => void
 }
 
-export function Home({ draft, activeTool, examples, inputRef, error, recoverWithExample, busy, onDraft, onExample, onTool, onSubmit, choice, onChoose, onOpenPolicy }: HomeProps) {
+export function Home({ draft, activeTool, examples, inputRef, error, recoverWithExample, busy, onDraft, onExample, onTool, onSubmit, choice, onChoose, onOpenPolicy, onExtractText }: HomeProps) {
   const fileRef = useRef<HTMLInputElement>(null)
   const exampleRef = useRef<HTMLButtonElement>(null)
   const [exampleOpen, setExampleOpen] = useState(false)
@@ -150,7 +153,7 @@ export function Home({ draft, activeTool, examples, inputRef, error, recoverWith
               <textarea
                 ref={inputRef} id="check-input" className="text-input" rows={3} maxLength={4000}
                 placeholder={placeholder}
-                value={draft.text} onChange={(event) => onDraft({ text: event.target.value })}
+                value={draft.text} onChange={(event) => onDraft({ text: event.target.value, source: event.target.value ? draft.source : undefined })}
                 aria-invalid={error && !draft.file ? true : undefined} aria-describedby={error ? 'demo-hint draft-error' : 'demo-hint'}
               />
               <span className="input-prompts" aria-hidden="true">
@@ -159,7 +162,7 @@ export function Home({ draft, activeTool, examples, inputRef, error, recoverWith
               <span key={inputContext} className="input-selection-cue" data-family={activeTool ?? current?.specialist} aria-hidden="true" />
             </div>
 
-            <LayoutReveal sizeKey={JSON.stringify([imagePicker, draft.file?.name, error, recoverWithExample])}>
+            <LayoutReveal sizeKey={JSON.stringify([imagePicker, draft.file?.name, draft.source?.name, error, recoverWithExample])}>
               <div className="file-line motion-in">
                 <input ref={fileRef} type="file" accept={imagePicker ? ACCEPTED_IMAGES : ACCEPTED_FILES} aria-label="File pemeriksaan" id="check-file" hidden
                   onChange={(event) => {
@@ -176,8 +179,19 @@ export function Home({ draft, activeTool, examples, inputRef, error, recoverWith
               {draft.file && (
                 <div className="file-selection motion-in" key={draft.file.name} aria-live="polite">
                   <Icon name="file" /><span><strong>{draft.file.name}</strong><span className="small muted">{current ? 'File contoh simulasi' : 'File dipilih di perangkat'}</span></span>
+                  {onExtractText && !current && isImageFilename(draft.file.name) && (
+                    <Button styleKind="quiet" icon="message" className="file-action" disabled={busy} onClick={onExtractText}>
+                      {busy ? 'Membaca…' : 'Baca teks'}
+                    </Button>
+                  )}
                   <Button styleKind="quiet" icon="close" aria-label="Lepas file" onClick={() => onDraft({ text: '' })} />
                 </div>
+              )}
+              {draft.source && !draft.file && (
+                <InlineNotice>
+                  Teks dibaca dari <strong>{draft.source.name}</strong> di server CekDulu, tanpa dikirim ke layanan lain.
+                  Periksa dan perbaiki salah baca sebelum lanjut.
+                </InlineNotice>
               )}
               {error && (recoverWithExample ? (
                 <div className="example-recovery motion-in">

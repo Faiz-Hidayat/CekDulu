@@ -47,19 +47,37 @@ def check_entry(check: Check, attempt_id: str) -> dict:
     return entry
 
 
-def to_case_report(report: Report, text: str) -> dict:
+def safe_filename(name: str) -> str:
+    """Nama file untuk ditampilkan: tanpa folder dan karakter kontrol, maks. 120 karakter."""
+    name = name.replace("\\", "/").rsplit("/", 1)[-1]
+    name = "".join(char for char in name if char.isprintable()).strip()
+    return name[:120] or "Gambar"
+
+
+def to_case_report(report: Report, text: str, source: str = "paste", source_name: str = "") -> dict:
     now = datetime.now(timezone.utc).isoformat()
     attempt_id = str(uuid.uuid4())
     message_id = "live-message"
+    from_screenshot = source == "screenshot"
 
     artifacts = [{
         "id": message_id,
         "kind": "message",
-        "label": "Pesan yang ditempel",
+        "label": "Teks dari tangkapan layar" if from_screenshot else "Pesan yang ditempel",
         "displayValue": text,
-        "extractionStatus": "not_needed",
+        "extractionStatus": "confirmed" if from_screenshot else "not_needed",
         "verdict": report.verdict,
     }]
+    if from_screenshot:
+        # Asal bukti: Tangkapan layar -> Teks -> Tautan (DESIGN.md).
+        artifacts[0]["parentId"] = "live-screenshot"
+        artifacts.insert(0, {
+            "id": "live-screenshot",
+            "kind": "screenshot",
+            "label": "Tangkapan layar",
+            "displayValue": safe_filename(source_name),
+            "extractionStatus": "confirmed",
+        })
 
     # Setiap tautan jadi bahan sendiri, dengan verdict dari analyzer URL.
     for number, link in enumerate(report.link_results, start=1):
@@ -76,6 +94,30 @@ def to_case_report(report: Report, text: str) -> dict:
     checks = [check_entry(check, attempt_id) for check in report.checks]
 
     evidence = []
+    if from_screenshot:
+        checks.insert(0, {
+            "id": "check-screenshot-ocr",
+            "artifactId": "live-screenshot",
+            "label": "Baca teks tangkapan layar",
+            "source": "OCR lokal CekDulu",
+            "method": "extraction",
+            "required": True,
+            "status": "completed",
+            "coverage": "covered",
+            "attemptId": attempt_id,
+        })
+        evidence.append({
+            "id": "screenshot-ocr",
+            "checkId": "check-screenshot-ocr",
+            "attemptId": attempt_id,
+            "signal": "unknown",
+            "finding": "Teks dibaca dengan OCR lokal di server CekDulu, lalu diperiksa pengguna sebelum dicek.",
+            "retrievedAt": now,
+            "limitations": [
+                "OCR bisa salah membaca huruf, angka, atau tautan. Pemeriksaan memakai teks yang Anda konfirmasi.",
+                "Gambar tidak dikirim ke layanan eksternal untuk dibaca.",
+            ],
+        })
     for item in report.evidence:
         entry = {
             "id": item.id,

@@ -1,0 +1,6 @@
+/* Tombol "Baca teks" pada lampiran gambar. Memakai tombol quiet yang sudah ada;
+   hanya menambah ruang horizontal karena tombol lain di baris ini berupa ikon saja. */
+.file-selection .file-action {
+  padding: 6px 10px;
+  white-space: nowrap;
+}

@@ -70,6 +70,33 @@ export function App({ service }: { service: AnalysisService }) {
     navigate({ name: 'policy' })
   }
 
+  // OCR lokal: isi kolom teks dengan hasil baca gambar agar pengguna bisa memeriksa
+  // dan mengoreksinya dulu (konfirmasi ekstraksi), lalu lanjut sebagai cek pesan.
+  async function extractFromImage() {
+    const file = draft.file?.payload
+    if (!file || !service.extractText) return
+    const ticket = ++preparation.current
+    setBusy(true)
+    setError(undefined)
+    try {
+      const result = await service.extractText(file)
+      if (ticket !== preparation.current) return
+      if (result.status === 'completed' && result.text.trim()) {
+        setDraft({ text: result.text, source: { kind: 'screenshot', name: file.name } })
+        setAnnouncement(`${result.lines} baris teks dibaca dari gambar. Periksa sebelum lanjut.`)
+        inputRef.current?.focus()
+      } else {
+        setError({ message: result.reason || 'Teks pada gambar belum dapat dibaca.' })
+      }
+    } catch (failure) {
+      if (ticket === preparation.current) {
+        setError({ message: failure instanceof Error ? failure.message : 'Teks pada gambar belum dapat dibaca.' })
+      }
+    } finally {
+      if (ticket === preparation.current) setBusy(false)
+    }
+  }
+
   function newCase() {
     setDraft({ text: '' })
     setActiveTool(undefined)
@@ -101,7 +128,7 @@ export function App({ service }: { service: AnalysisService }) {
       let example = await matchExample(draft, service.examples)
       if (ticket !== preparation.current) return
       // Pesan bebas yang bukan contoh demo: kirim ke backend Python kalau tersedia.
-      if (!example && !draft.file && service.createLive) example = service.createLive(draft.text.trim())
+      if (!example && !draft.file && service.createLive) example = service.createLive(draft.text.trim(), draft.source)
       if (!example && draft.file?.payload && service.createLiveFile) {
         const image = isImageFilename(draft.file.payload.name)
         if (activeTool === 'message' || (!activeTool && image)) {
@@ -216,6 +243,7 @@ export function App({ service }: { service: AnalysisService }) {
         {view.name === 'home' && <Home draft={draft} activeTool={activeTool} examples={examples} inputRef={inputRef}
           error={error?.message} recoverWithExample={error?.recovery === 'examples'} busy={busy}
           choice={choice} onChoose={choose} onOpenPolicy={openPolicy}
+          onExtractText={service.extractText ? () => { void extractFromImage() } : undefined}
           onDraft={changeDraft} onExample={(id) => {
             const chosen = examples.find((example) => example.id === id)
             changeDraft(chosen ? exampleDraft(chosen) : { text: '' })

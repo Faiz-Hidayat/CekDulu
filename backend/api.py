@@ -54,6 +54,9 @@ app.add_middleware(
 class MessageRequest(BaseModel):
     text: str = Field(min_length=1, max_length=5000)
     consent: bool = False   # izin memeriksa reputasi tautan di pesan
+    # "screenshot" bila teks hasil OCR lokal yang sudah dikonfirmasi pengguna
+    source: Literal["paste", "screenshot"] = "paste"
+    source_name: str = Field(default="", max_length=255)
 
 
 class URLRequest(BaseModel):
@@ -86,7 +89,7 @@ def api_check_message(request: MessageRequest):
             detail=str(error)
         )
 
-    return to_case_report(report, request.text.strip())
+    return to_case_report(report, request.text.strip(), request.source, request.source_name)
 
 
 @app.post("/api/check-url")
