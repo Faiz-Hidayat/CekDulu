@@ -152,3 +152,36 @@ def test_cek_host_yang_dilewati_menyebut_alasan():
     data = to_host_case_report(analyze_host("promo.example", consent=False))
     assert all(c["reason"] == "Pengguna belum memberikan izin untuk memeriksa ke layanan luar."
                for c in data["checks"])
+
+
+# --- Kaspersky OpenTIP sebagai penyedia kedua -----------------------------------
+
+def fake_opentip(monkeypatch, zone):
+    monkeypatch.setattr("cekdulu.analyzers.url.check_url_opentip",
+                        lambda url, host, consent: {"status": "completed", "zone": zone, "target": "url"})
+
+
+def test_opentip_merah_membuat_url_unsafe_walau_virustotal_bersih(monkeypatch):
+    fake_reputation(monkeypatch, CLEAN)
+    fake_opentip(monkeypatch, "Red")
+    assert analyze_url("https://kampus.example/info", consent=True)["verdict"] == "UNSAFE"
+
+
+def test_opentip_tanpa_kunci_tidak_menghalangi_not_flagged(monkeypatch):
+    fake_reputation(monkeypatch, CLEAN)   # OpenTIP: tidak ada kunci di tes -> not_checked
+    result = analyze_url("https://kampus.example/info", consent=True)
+    assert result["verdict"] == "NOT_FLAGGED"
+    opentip = next(c for c in result["checks"] if c.id == "check-url-opentip")
+    assert opentip.required is False and opentip.status == "not_checked"
+
+
+def test_opentip_ikut_di_tautan_pesan_dengan_id_unik(monkeypatch):
+    fake_reputation(monkeypatch, CLEAN)
+    fake_opentip(monkeypatch, "Orange")
+    text = "Cek https://satu.example/a dan https://dua.example/b"
+    data = to_case_report(check_message(text, consent=True), text)
+    ids = [c["id"] for c in data["checks"]]
+    assert "check-url-opentip-1" in ids and "check-url-opentip-2" in ids
+    assert len(ids) == len(set(ids))
+    assert data["verdict"] == "SUSPICIOUS"
+    assert next(c for c in data["checks"] if c["id"] == "check-url-opentip-1")["source"] == "Kaspersky OpenTIP"

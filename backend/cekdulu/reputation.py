@@ -205,6 +205,26 @@ def check_opentip(kind, value, consent=False):
     return {"status": "completed", "zone": zone, "target": kind}
 
 
+def opentip_finding(result, subject):
+    """Hasil OpenTIP -> (signal, status cek, finding, limitations). subject mis. "URL" atau "file"."""
+    if result["status"] != "completed":
+        status = {"error": "failed", "rate_limited": "rate_limited"}.get(result["status"], "not_checked")
+        return "unknown", status, result["reason"], []
+
+    zone = result["zone"]
+    limitations = ["Zona Kaspersky adalah penilaian satu penyedia, bukan jaminan."]
+    if result.get("target") == "domain":
+        limitations.append("Kaspersky tidak menerima bentuk URL ini, jadi yang dinilai adalah domainnya.")
+    label = OPENTIP_ZONES[zone]
+    if zone == "Red":
+        return "strong_flag", "completed", f"Kaspersky OpenTIP menandai {subject} ini {label} (zona merah).", limitations
+    if zone in ("Orange", "Yellow"):
+        return "warning", "completed", f"Kaspersky OpenTIP menilai {subject} ini {label} (zona {zone.lower()}).", limitations
+    if zone == "Green":
+        return "no_flag", "completed", f"Kaspersky OpenTIP tidak menemukan masalah pada {subject} ini (zona hijau).", limitations
+    return "unknown", "not_checked", f"Kaspersky OpenTIP belum punya data tentang {subject} ini.", limitations
+
+
 def check_url_opentip(url, hostname, consent=False):
     """URL dulu; kalau OpenTIP menolak bentuk URL-nya (HTTP 400), pakai nama domainnya."""
     result = check_opentip("url", url, consent)

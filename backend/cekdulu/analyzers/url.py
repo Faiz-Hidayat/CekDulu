@@ -11,7 +11,7 @@ from cekdulu.models import (
     WARNING, STRONG_FLAG, NO_FLAG, UNKNOWN
 )
 from cekdulu.policy import decide_verdict
-from cekdulu.reputation import check_url_reputation
+from cekdulu.reputation import check_url_opentip, check_url_reputation, opentip_finding
 
 
 def validate_url(url):
@@ -179,6 +179,18 @@ def analyze_url(url, consent=False):
 
     findings.append(finding)
 
+    # Penyedia kedua: Kaspersky OpenTIP. Opsional, jadi tidak menghalangi NOT_FLAGGED,
+    # tetapi temuan merah/oranye tetap menaikkan verdict.
+    opentip = check_url_opentip(url, urlparse(url).hostname, consent)
+    signal, status, finding, limitations = opentip_finding(opentip, "URL")
+    checks.append(Check(
+        "check-url-opentip", "Reputasi URL (Kaspersky OpenTIP)", False, status,
+        source="Kaspersky OpenTIP", method="lookup",
+        reason="" if status == COMPLETED else finding,
+    ))
+    evidence.append(Evidence("url-opentip", "check-url-opentip", signal, finding, limitations=limitations))
+    findings.append(finding)
+
     # Menggunakan verdict engine teman
     verdict = decide_verdict(checks, evidence)
 
@@ -186,6 +198,7 @@ def analyze_url(url, consent=False):
         "verdict": verdict,
         "findings": findings,
         "reputation": reputation,
+        "opentip": opentip,
         "checks": checks,
         "evidence": evidence
     }

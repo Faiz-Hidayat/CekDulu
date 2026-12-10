@@ -187,9 +187,9 @@ def to_url_case_report(result, url):
         check_entry(replace(
             check,
             artifact_id=artifact_id,
-            source="VirusTotal" if check.id == "check-url-reputation" else "",
-            method="lookup" if check.id == "check-url-reputation" else "static",
-            reason=reason if check.id == "check-url-reputation" else "",
+            source=check.source or ("VirusTotal" if check.id == "check-url-reputation" else ""),
+            method=check.method or ("lookup" if check.id == "check-url-reputation" else "static"),
+            reason=check.reason or (reason if check.id == "check-url-reputation" else ""),
         ), attempt_id)
         for check in result["checks"]
     ]

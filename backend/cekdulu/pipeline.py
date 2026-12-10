@@ -47,11 +47,19 @@ def check_link(number, link, consent):
     result = analyze_url(url, consent)
     local_id = f"check-url-local-{number}"
     reputation_id = f"{URL_CHECK_ID}-{number}"
-    renamed = {"check-url-local": local_id, URL_CHECK_ID: reputation_id}
+    renamed = {
+        "check-url-local": local_id,
+        URL_CHECK_ID: reputation_id,
+        "check-url-opentip": f"check-url-opentip-{number}",
+    }
 
     checks = []
     for check in result["checks"]:
         is_reputation = check.id == URL_CHECK_ID
+        if check.id == "check-url-opentip":
+            checks.append(replace(check, id=renamed[check.id], artifact_id=artifact_id,
+                                  label=f"Reputasi tautan {number} (Kaspersky)"))
+            continue
         checks.append(replace(
             check,
             id=renamed[check.id],

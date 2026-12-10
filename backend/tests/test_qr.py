@@ -114,7 +114,10 @@ def test_qr_url_case_report(tmp_path):
     assert report["status"] == "partial"
     assert report["verdict"] == "INCONCLUSIVE"
     assert len(report["artifacts"]) == 2
-    assert len(report["checks"]) == 3
+    # baca QR, ciri URL, reputasi VirusTotal, reputasi Kaspersky OpenTIP
+    assert [c["id"] for c in report["checks"]] == [
+        "check-qr-decode", "check-url-local", "check-url-reputation", "check-url-opentip",
+    ]
 
     assert report["artifacts"][0]["kind"] == "qr"
     assert report["artifacts"][1]["kind"] == "url"
