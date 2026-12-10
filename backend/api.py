@@ -25,6 +25,7 @@ import tempfile
 
 from cekdulu.analyzers.file import analyze_file
 from cekdulu.analyzers.qr import analyze_qr
+from sightengine_service import check_image
 
 app = FastAPI(title="CekDulu Backend")
 
@@ -186,4 +187,49 @@ def api_check_qr(
         if temp_path and os.path.exists(temp_path):
             os.remove(temp_path)
 
+        file.file.close()
+
+@app.post("/api/check-image")
+def api_check_image(
+    file: UploadFile = File(...),
+    consent: bool = Form(False)
+):
+    max_size = 5 * 1024 * 1024
+
+    try:
+        if not consent:
+            raise HTTPException(
+                status_code=403,
+                detail="Izin pengiriman gambar belum diberikan."
+            )
+
+        if file.content_type not in (
+            "image/jpeg", "image/png", "image/webp"
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="Gunakan gambar JPG, PNG, atau WEBP."
+            )
+
+        image_bytes = file.file.read(max_size + 1)
+
+        if len(image_bytes) > max_size:
+            raise HTTPException(
+                status_code=413,
+                detail="Ukuran gambar maksimal 5 MB."
+            )
+
+        if not image_bytes:
+            raise HTTPException(
+                status_code=422,
+                detail="File gambar kosong."
+            )
+
+        return check_image(
+            image_bytes,
+            file.filename or "image",
+            consent
+        )
+
+    finally:
         file.file.close()
