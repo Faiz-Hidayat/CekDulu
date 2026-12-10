@@ -4,20 +4,38 @@ FastAPI menjalankan analisis lokal. Pemeriksaan eksternal memerlukan izin penggu
 
 ```
 backend/
+├── api.py                   # route FastAPI: validasi tipe & ukuran, lalu analyzer
 ├── cekdulu/
 │   ├── models.py            # bentuk data: Evidence, Check, Report, konstanta verdict
-│   ├── analyzers/message.py # aturan deteksi tanda penipuan di teks
 │   ├── policy.py            # bukti -> UNSAFE / SUSPICIOUS / NOT_FLAGGED / INCONCLUSIVE
-│   └── pipeline.py          # alur utama: check_message(text)
-├── tests/test_message.py    # tes pytest dengan pesan sintetis
+│   ├── pipeline.py          # alur pesan: isi + tautan (maks. 5) -> satu verdict
+│   ├── report_json.py       # Report -> CaseReport untuk frontend
+│   ├── reputation.py        # adapter VirusTotal dan Kaspersky OpenTIP
+│   ├── incident.py          # pohon keputusan halaman Darurat
+│   └── analyzers/           # message, url, qr, file, apk, eml, ocr, host
+├── sightengine_service.py   # adapter keaslian gambar
+├── tests/                   # pytest offline + pembuat APK dan email sintetis
 └── demo.py                  # coba dari Terminal
 ```
+
+## Endpoint
+
+| Endpoint | Isi |
+| --- | --- |
+| `POST /api/check-message` | Pesan; `source: "screenshot"` untuk teks hasil OCR yang sudah dikonfirmasi |
+| `POST /api/check-url`, `/api/check-hash`, `/api/check-host` | URL, SHA-256, domain atau IP |
+| `POST /api/check-file` | File hingga 10 MB (APK hingga 30 MB, izin dibaca dari manifest) |
+| `POST /api/check-qr`, `/api/check-image` | QR dan pemeriksaan gambar |
+| `POST /api/extract-text` | OCR lokal tangkapan layar (PNG, JPG, WebP hingga 5 MB) |
+| `POST /api/check-email` | Email `.eml` hingga 10 MB |
+| `GET /api/incident`, `POST /api/incident` | Daftar kejadian dan langkah aman halaman Darurat |
+| `GET /api/health` | Status backend |
 
 ## Menjalankan
 
 ```bash
 cd backend
-python3 -m pip install -r requirements.txt   # sekali saja (fastapi, uvicorn, pytest)
+python3 -m pip install -r requirements.txt   # sekali saja; termasuk RapidOCR + onnxruntime untuk OCR lokal
 python3 demo.py "Selamat anda menang undian! Kirimkan kode OTP sekarang juga"
 python3 -m pytest
 ```
@@ -62,3 +80,8 @@ Skor AI, deepfake, dan rincian per generator yang tersedia tampil pada **Keaslia
   Program atau APK yang namanya berakhiran dokumen/gambar (mis. `Surat.pdf`) dinilai
   `SUSPICIOUS`; tipe file sendiri tidak menentukan berbahaya.
 - Kuota VirusTotal habis (HTTP 429) tercatat sebagai `rate_limited`, berbeda dari `failed`.
+- APK: hanya `AndroidManifest.xml` yang dibaca (maks. 2 MB setelah dekompresi). Izin SMS, aksesibilitas,
+  notifikasi, overlay, atau admin perangkat menaikkan verdict ke `SUSPICIOUS`; manifest rusak membuat cek gagal.
+- Email: HTML tidak dirender, lampiran hanya di-hash. Tautan yang tersembunyi di balik teks HTML ikut diperiksa.
+- OCR: model RapidOCR ikut terpasang lewat pip, tanpa unduhan saat dipakai. Hasil baca bisa keliru, jadi
+  pengguna mengonfirmasi teks sebelum diperiksa.

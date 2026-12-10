@@ -21,30 +21,30 @@ python scripts/verify-prototype.py
 ## Bukti pengujian
 
 - Build dan pemeriksaan tipe lulus dengan Node.js 22.22.3. Pemeriksaan Impeccable `detect --json src` menghasilkan `[]`.
-- Chromium 143.0.7499.4 lulus pada 1440 × 900, 768 × 1024, dan 390 × 844. Verifikasi mencakup keyboard, pemilih file lokal, koreksi OCR, persetujuan dan penolakan, kuota, timeout, batal, retry, bukti parsial, penambahan bahan, serta buka/hapus/reset riwayat. Pengujian mencatat 0 error konsol dan 0 permintaan HTTP eksternal. [Log pengujian](../output/playwright/qa-run.txt)
+- Chromium 143.0.7499.4 lulus pada 1440 × 900, 768 × 1024, dan 390 × 844. Verifikasi mencakup keyboard, pemilih file lokal, koreksi OCR, persetujuan dan penolakan, kuota, timeout, batal, retry, bukti parsial, penambahan bahan, serta buka/hapus/reset riwayat. Pengujian mencatat 0 error konsol dan 0 permintaan HTTP eksternal. Log pengujian
 - Screenshot ditinjau untuk urutan baca, keterbacaan, serta perilaku layout dan pesan validasi. Script menyimpan ulang screenshot dan memeriksa overflow horizontal.
 
 | Viewport | Home | Tinjau | Hasil | Validasi |
 | --- | --- | --- | --- | --- |
-| Desktop 1440 | [Home](../output/playwright/desktop-home-1440.png) | [Tinjau](../output/playwright/desktop-tinjau-1440.png) | [Mencurigakan](../output/playwright/desktop-hasil-1440.png) | [Error ukuran](../output/playwright/desktop-validasi-1440.png) |
-| Tablet 768 | [Home](../output/playwright/tablet-home-768.png) | [QR dan izin](../output/playwright/tablet-tinjau-768.png) | [Berbahaya](../output/playwright/tablet-hasil-768.png) | [Error ukuran](../output/playwright/tablet-validasi-768.png) |
-| Mobile 390 | [Home](../output/playwright/mobile-home-390.png) | [Tinjau lampiran](../output/playwright/mobile-tinjau-390.png) | [Berbahaya + parsial](../output/playwright/mobile-hasil-390.png) | [Error ukuran](../output/playwright/mobile-validasi-390.png) |
+| Desktop 1440 | Home | Tinjau | Mencurigakan | Error ukuran |
+| Tablet 768 | Home | QR dan izin | Berbahaya | Error ukuran |
+| Mobile 390 | Home | Tinjau lampiran | Berbahaya + parsial | Error ukuran |
 
-Layar lain yang ditangkap meliputi [bukti terbuka](../output/playwright/desktop-bukti-1440.png), [progres](../output/playwright/desktop-progres-1440.png), dan [riwayat](../output/playwright/desktop-riwayat-1440.png). Artefak QA tersimpan lokal di `output/playwright/`.
+Layar lain yang ditangkap meliputi bukti terbuka, progres, dan riwayat. Screenshot tidak ikut repo: jalankan `python3 scripts/verify-prototype.py` untuk membuatnya ulang di `output/playwright/`.
 
 ## Perbaikan setelah review
 
 | Area | Sebelum | Sesudah |
 | --- | --- | --- |
-| Palet dan pintasan | Pintasan memakai permukaan netral. [Desktop](../output/playwright/review-before/desktop-home-1440.png) | Mint menandai panduan dan izin. Mawar, biru langit, dan aprikot menandai jenis bahan dengan ikon dan teks. [Desktop](../output/playwright/review-after/desktop-home-1440.png) · [Mobile](../output/playwright/review-after/mobile-home-390.png) |
-| Fokus dan target sentuh | Aktivasi teks contoh mengembalikan fokus ke awal halaman. Konfirmasi OCR tercapai setelah tujuh kali Tab pada 390 px. Area label cek opsional setinggi 24 px. [Fokus](../output/playwright/review-before/mobile-fokus-reset-390.png) | Fokus langsung menuju konfirmasi OCR, lalu ke judul izin. Seluruh baris cek opsional dapat ditekan dan terukur setinggi 63 px pada 390 px. [Fokus](../output/playwright/review-after/mobile-fokus-lanjut-390.png) |
-| Batas demo | Setelah validasi gagal, pemilih contoh mulai di posisi 891 px pada viewport setinggi 844 px. [Validasi](../output/playwright/review-before/mobile-batas-demo-390.png) | Panduan dan pemilih contoh tampil sebelum formulir. Tombol pemulihan memindahkan fokus ke pemilih tanpa menghapus masukan. [Validasi](../output/playwright/review-after/mobile-batas-demo-390.png) |
-| Persetujuan | Cek eksternal ditandai “Wajib”. [Tinjau](../output/playwright/review-before/tablet-tinjau-768.png) | Label cakupan lengkap dan izin menjelaskan pilihan. Dampak memilih cakupan lokal tampil di dekat tombol. [Tinjau](../output/playwright/review-after/tablet-tinjau-768.png) |
-| Percobaan ulang | Bukti dari sumber yang sama tampil pada menit yang sama. [Bukti](../output/playwright/review-before/mobile-jejak-retry-390.png) | “Percobaan sebelumnya” dan “Percobaan terbaru” menandai bukti dari cek yang dicoba ulang. [Bukti](../output/playwright/review-after/mobile-jejak-retry-390.png) |
+| Palet dan pintasan | Pintasan memakai permukaan netral. Desktop | Mint menandai panduan dan izin. Mawar, biru langit, dan aprikot menandai jenis bahan dengan ikon dan teks. Desktop · Mobile |
+| Fokus dan target sentuh | Aktivasi teks contoh mengembalikan fokus ke awal halaman. Konfirmasi OCR tercapai setelah tujuh kali Tab pada 390 px. Area label cek opsional setinggi 24 px. Fokus | Fokus langsung menuju konfirmasi OCR, lalu ke judul izin. Seluruh baris cek opsional dapat ditekan dan terukur setinggi 63 px pada 390 px. Fokus |
+| Batas demo | Setelah validasi gagal, pemilih contoh mulai di posisi 891 px pada viewport setinggi 844 px. Validasi | Panduan dan pemilih contoh tampil sebelum formulir. Tombol pemulihan memindahkan fokus ke pemilih tanpa menghapus masukan. Validasi |
+| Persetujuan | Cek eksternal ditandai “Wajib”. Tinjau | Label cakupan lengkap dan izin menjelaskan pilihan. Dampak memilih cakupan lokal tampil di dekat tombol. Tinjau |
+| Percobaan ulang | Bukti dari sumber yang sama tampil pada menit yang sama. Bukti | “Percobaan sebelumnya” dan “Percobaan terbaru” menandai bukti dari cek yang dicoba ulang. Bukti |
 
-Build, detektor Impeccable, dan uji regresi browser lulus. Playwright menjalankan ulang alur pada 1440 × 900, 768 × 1024, dan 390 × 844. Audit mencakup progres, validasi, timeout, cakupan parsial, hasil belum dapat disimpulkan, hasil berbahaya, serta retry kuota. Kasus berbahaya tetap menampilkan status pemeriksaan sebagian saat cek lain gagal. Retry tanpa bukti memadai tetap menampilkan hasil belum dapat disimpulkan. [Log regresi](../output/playwright/review-after/regression.txt)
+Build, detektor Impeccable, dan uji regresi browser lulus. Playwright menjalankan ulang alur pada 1440 × 900, 768 × 1024, dan 390 × 844. Audit mencakup progres, validasi, timeout, cakupan parsial, hasil belum dapat disimpulkan, hasil berbahaya, serta retry kuota. Kasus berbahaya tetap menampilkan status pemeriksaan sebagian saat cek lain gagal. Retry tanpa bukti memadai tetap menampilkan hasil belum dapat disimpulkan. Log regresi
 
-Pada 390 px, audit mencakup teks Indonesia 2.016 karakter, nama file 204 karakter, dan uji render URL nonaktif 337 karakter tanpa overflow horizontal. Rasio kontras sampel teks pada aksen baru terukur 6,60:1 hingga 6,94:1. Uji mencatat 0 error konsol dan 0 permintaan HTTP eksternal. [Data audit](../output/playwright/review-after/audit-live.json)
+Pada 390 px, audit mencakup teks Indonesia 2.016 karakter, nama file 204 karakter, dan uji render URL nonaktif 337 karakter tanpa overflow horizontal. Rasio kontras sampel teks pada aksen baru terukur 6,60:1 hingga 6,94:1. Uji mencatat 0 error konsol dan 0 permintaan HTTP eksternal. Data audit
 
 ## Cakupan prototipe
 
@@ -54,11 +54,11 @@ Pada 390 px, audit mencakup teks Indonesia 2.016 karakter, nama file 204 karakte
 
 ## Revisi visual 26 November 2026
 
-Judul terpusat dan bidang pink lebar menggantikan komposisi judul dan kolase kecil. Formulir menyatukan panduan kuning dengan aksi utama. Lilac menandai izin dan bukti. Judul, ilustrasi, komponen tugas, dan baris hasil memakai gerak yang mengikuti masuknya tahap atau perubahan status. [Sebelum](../output/playwright/review-after/desktop-home-1440.png) · [Desktop](../output/playwright/pink-redesign/desktop-home-1440.png) · [Tablet](../output/playwright/pink-redesign/tablet-home-768.png) · [Mobile](../output/playwright/pink-redesign/mobile-home-390.png) · [Rekaman motion](../output/playwright/pink-redesign/demo-motion.webm)
+Judul terpusat dan bidang pink lebar menggantikan komposisi judul dan kolase kecil. Formulir menyatukan panduan kuning dengan aksi utama. Lilac menandai izin dan bukti. Judul, ilustrasi, komponen tugas, dan baris hasil memakai gerak yang mengikuti masuknya tahap atau perubahan status. Sebelum · Desktop · Tablet · Mobile · Rekaman motion
 
-Build dan regresi Chromium lulus pada 1440 × 900, 768 × 1024, dan 390 × 844. Uji memeriksa gerak normal dan pengaturan pengurangan gerak, fokus, izin, progres, validasi, retry, serta hasil dan bukti. Pada 390 px, tombol **Tinjau pemeriksaan** berakhir di y=824 px pada layar awal. Teks panjang, nama file, dan URL nonaktif membungkus tanpa overflow horizontal. Kontras sampel teks mulai 6,90:1. Konsol dan jaringan mencatat 0 error serta 0 permintaan HTTP eksternal. [Log regresi](../output/playwright/pink-redesign/regression.txt) · [Data audit](../output/playwright/pink-redesign/audit-live.json) · [Berbahaya dan parsial](../output/playwright/pink-redesign/mobile-hasil-390.png)
+Build dan regresi Chromium lulus pada 1440 × 900, 768 × 1024, dan 390 × 844. Uji memeriksa gerak normal dan pengaturan pengurangan gerak, fokus, izin, progres, validasi, retry, serta hasil dan bukti. Pada 390 px, tombol **Tinjau pemeriksaan** berakhir di y=824 px pada layar awal. Teks panjang, nama file, dan URL nonaktif membungkus tanpa overflow horizontal. Kontras sampel teks mulai 6,90:1. Konsol dan jaringan mencatat 0 error serta 0 permintaan HTTP eksternal. Log regresi · Data audit · Berbahaya dan parsial
 
-Detektor Impeccable hanya menandai Fraunces sebagai font populer. Fraunces dan DM Sans dimuat dari aset lokal. [Laporan detektor](../output/playwright/pink-redesign/detector.json) · [Lisensi Fraunces](../public/licenses/Fraunces-OFL.txt)
+Detektor Impeccable hanya menandai Fraunces sebagai font populer. Fraunces dan DM Sans dimuat dari aset lokal. Laporan detektor · [Lisensi Fraunces](../public/licenses/Fraunces-OFL.txt)
 
 ### Ilustrasi lensa
 
@@ -70,13 +70,13 @@ Use case: stylized-concept. Asset: original transparent cutout for an Indonesian
 
 ## Latar ilustrasi dan kontrol shadcn/ui
 
-Formulir dipusatkan di depan latar ilustrasi. Pink beri dipakai pada aksi dan fokus. Skenario, validasi, dan pratinjau P1 kini dikelompokkan di dropdown. Baris opsional menyelaraskan checkbox dengan ikon pemeriksaan lain. Metadata hasil dan riwayat memakai chip kalender WIB. Bukti membedakan waktu pengambilan dari waktu sumber. [Sebelum](../output/playwright/pink-redesign/desktop-home-1440.png) · [Desktop](../output/playwright/art-shadcn/desktop-home-1440.png) · [Tablet](../output/playwright/art-shadcn/tablet-home-768.png) · [Mobile](../output/playwright/art-shadcn/mobile-home-390.png)
+Formulir dipusatkan di depan latar ilustrasi. Pink beri dipakai pada aksi dan fokus. Skenario, validasi, dan pratinjau P1 kini dikelompokkan di dropdown. Baris opsional menyelaraskan checkbox dengan ikon pemeriksaan lain. Metadata hasil dan riwayat memakai chip kalender WIB. Bukti membedakan waktu pengambilan dari waktu sumber. Sebelum · Desktop · Tablet · Mobile
 
 Komponen Select dan Checkbox diadaptasi dari shadcn/ui memakai `@radix-ui/react-select` dan `@radix-ui/react-checkbox` serta CSS lokal. Ikon dan token mengikuti CekDulu. [Lisensi shadcn/ui](../public/licenses/shadcn-ui-MIT.txt)
 
-Build dan regresi Chromium lulus pada 1440 × 900, 768 × 1024, dan 390 × 844. Uji mencakup navigasi dropdown dengan keyboard, pemulihan fokus, klik label checkbox, izin awal nonaktif, tanggal ISO/WIB, dan mode pengurangan gerak. Pada 390 px tombol utama berakhir di y=794 dan label opsional setinggi 65 px. Kontras opsi aktif terukur 8,30:1, chip tanggal 7,90:1. Uji mencatat 0 error konsol dan 0 permintaan HTTP eksternal. [Dropdown](../output/playwright/art-shadcn/mobile-dropdown-390.png) · [Checkbox](../output/playwright/art-shadcn/mobile-kontrol-analyzer-390.png) · [Riwayat](../output/playwright/art-shadcn/desktop-riwayat-1440.png) · [Log regresi](../output/playwright/art-shadcn/regression.txt) · [Data audit](../output/playwright/art-shadcn/audit-live.json)
+Build dan regresi Chromium lulus pada 1440 × 900, 768 × 1024, dan 390 × 844. Uji mencakup navigasi dropdown dengan keyboard, pemulihan fokus, klik label checkbox, izin awal nonaktif, tanggal ISO/WIB, dan mode pengurangan gerak. Pada 390 px tombol utama berakhir di y=794 dan label opsional setinggi 65 px. Kontras opsi aktif terukur 8,30:1, chip tanggal 7,90:1. Uji mencatat 0 error konsol dan 0 permintaan HTTP eksternal. Dropdown · Checkbox · Riwayat · Log regresi · Data audit
 
-Vite melaporkan peringatan bundling `use client` dari Radix. Build selesai. Detektor Impeccable mencatat Fraunces sebagai font populer dan grid sebagai pola yang perlu ditinjau. Grid dipakai pada bidang ilustrasi di beranda. [Log build](../output/playwright/art-shadcn/build.txt) · [Laporan detektor](../output/playwright/art-shadcn/detector.json)
+Vite melaporkan peringatan bundling `use client` dari Radix. Build selesai. Detektor Impeccable mencatat Fraunces sebagai font populer dan grid sebagai pola yang perlu ditinjau. Grid dipakai pada bidang ilustrasi di beranda. Log build · Laporan detektor
 
 ### Artwork beranda
 
@@ -90,18 +90,18 @@ Use case: stylized-concept. Asset: a wide landscape website background in genuin
 
 Layar tinjau, progres, hasil, dan riwayat memakai kepala layar tipografis. Penanda aktif mengikuti alur **Tinjau**, **Periksa**, dan **Hasil**. Pemindai bergerak saat antre atau berjalan, lalu berhenti saat tahap berakhir. Dossier kertas berada di panel bahan. Riwayat memperlihatkan indeks sesi dan folder pada keadaan kosong.
 
-Panel hasil memakai satu ilustrasi untuk setiap verdict keamanan. Badge proses dan rincian cakupan tampil terpisah. Percobaan ulang yang menyelesaikan pemeriksaan sebagian mempertahankan ilustrasi **Berbahaya** selama verdict masih sama. [Perbandingan hasil sebelumnya](../output/playwright/workspace-motion/after/desktop-hasil-1440.png) · [Hasil terbaru](../output/playwright/workspace-motion/status-art/desktop-hasil-1440.png) · [Lima varian](../output/playwright/workspace-motion/status-art/lima-varian-hasil.png)
+Panel hasil memakai satu ilustrasi untuk setiap verdict keamanan. Badge proses dan rincian cakupan tampil terpisah. Percobaan ulang yang menyelesaikan pemeriksaan sebagian mempertahankan ilustrasi **Berbahaya** selama verdict masih sama. Perbandingan hasil sebelumnya · Hasil terbaru · Lima varian
 
 | Layar | Desktop | Mobile |
 | --- | --- | --- |
-| Tinjau | [1440 px](../output/playwright/workspace-motion/status-art/desktop-tinjau-1440.png) | [390 px](../output/playwright/workspace-motion/status-art/mobile-tinjau-390.png) |
-| Progres | [1440 px](../output/playwright/workspace-motion/status-art/desktop-progres-1440.png) | [390 px](../output/playwright/workspace-motion/status-art/mobile-progres-390.png) |
-| Hasil dan bukti | [1440 px](../output/playwright/workspace-motion/status-art/desktop-bukti-1440.png) | [390 px](../output/playwright/workspace-motion/status-art/mobile-bukti-390.png) |
-| Riwayat | [1440 px](../output/playwright/workspace-motion/status-art/desktop-riwayat-1440.png) | [390 px](../output/playwright/workspace-motion/status-art/mobile-riwayat-390.png) |
+| Tinjau | 1440 px | 390 px |
+| Progres | 1440 px | 390 px |
+| Hasil dan bukti | 1440 px | 390 px |
+| Riwayat | 1440 px | 390 px |
 
-`npm.cmd run build` dan `python scripts/verify-prototype.py` lulus. Uji Chromium pada 1440 × 900, 768 × 1024, dan 390 × 844 mencakup penanda tahap, fokus, progres, persetujuan, bukti parsial, retry, riwayat, dan pengurangan gerak. Tercatat 0 error konsol dan 0 permintaan HTTP eksternal. Build mencatat peringatan bundling `use client` dari Radix. [Log build](../output/playwright/workspace-motion/build.txt) · [Log regresi](../output/playwright/workspace-motion/status-art/regression.txt)
+`npm.cmd run build` dan `python scripts/verify-prototype.py` lulus. Uji Chromium pada 1440 × 900, 768 × 1024, dan 390 × 844 mencakup penanda tahap, fokus, progres, persetujuan, bukti parsial, retry, riwayat, dan pengurangan gerak. Tercatat 0 error konsol dan 0 permintaan HTTP eksternal. Build mencatat peringatan bundling `use client` dari Radix. Log build · Log regresi
 
-Kelima judul hasil membungkus utuh per kata pada ketiga viewport dan pada lebar tambahan 320, 900, dan 1024 px. Kontras teks verdict terukur minimal 7,15:1. [Audit ilustrasi](../output/playwright/workspace-motion/status-art/artwork-audit.json) · [Rekaman alur](../output/playwright/workspace-motion/status-art/alur-ilustrasi.webm)
+Kelima judul hasil membungkus utuh per kata pada ketiga viewport dan pada lebar tambahan 320, 900, dan 1024 px. Kontras teks verdict terukur minimal 7,15:1. Audit ilustrasi · Rekaman alur
 
 ImageGen bawaan menghasilkan enam cutout transparan yang disajikan lokal sebagai WebP. [Dossier](../src/assets/review-dossier.webp) · [Berbahaya](../src/assets/reports/unsafe.webp) · [Mencurigakan](../src/assets/reports/suspicious.webp) · [Tanpa indikasi](../src/assets/reports/not-flagged.webp) · [Belum dapat disimpulkan](../src/assets/reports/inconclusive.webp) · [Belum dinilai](../src/assets/reports/unassessed.webp)
 
@@ -135,19 +135,19 @@ Use case: stylized-concept. Asset: original compact decorative cutout for the to
 
 ## Transisi pilihan dan latar layar kerja · 27 November 2026
 
-Saat beralih dari skenario pesan ke lampiran, panel sebelumnya langsung bertambah 136–137 px pada viewport uji. Sekarang perubahan tinggi detail dan lampiran berlangsung dalam 280 ms. Pintasan memberi isyarat pada pilihan aktif dan mengarahkan fokus ke input. Menu masuk dalam 190 ms dan menutup langsung agar Tab berikutnya dapat diterima. [Pengukuran sebelum](../output/playwright/interaction-motion/before/layout.json) · [Sampel bingkai sesudah](../output/playwright/interaction-motion/after/layout.json) · [Rekaman sebelum](../output/playwright/interaction-motion/before/alur-sebelum.webm) · [Rekaman sesudah](../output/playwright/interaction-motion/after/alur-sesudah.webm)
+Saat beralih dari skenario pesan ke lampiran, panel sebelumnya langsung bertambah 136–137 px pada viewport uji. Sekarang perubahan tinggi detail dan lampiran berlangsung dalam 280 ms. Pintasan memberi isyarat pada pilihan aktif dan mengarahkan fokus ke input. Menu masuk dalam 190 ms dan menutup langsung agar Tab berikutnya dapat diterima. Pengukuran sebelum · Sampel bingkai sesudah · Rekaman sebelum · Rekaman sesudah
 
-Lembar grid berlapis warna pink dan lilac muncul sekali saat layar kerja dibuka. Panel dan teks tugas tampil di depan. [Tinjau sebelum](../output/playwright/interaction-motion/before/desktop-tinjau-1440.png) · [Tinjau desktop](../output/playwright/interaction-motion/after/desktop-tinjau-1440.png) · [Tablet](../output/playwright/interaction-motion/after/tablet-tinjau-768.png) · [Mobile](../output/playwright/interaction-motion/after/mobile-tinjau-390.png) · [Dropdown mobile](../output/playwright/interaction-motion/after/mobile-dropdown-390.png)
+Lembar grid berlapis warna pink dan lilac muncul sekali saat layar kerja dibuka. Panel dan teks tugas tampil di depan. Tinjau sebelum · Tinjau desktop · Tablet · Mobile · Dropdown mobile
 
-Build dan regresi Chromium lulus pada 1440, 768, dan 390 px dengan 0 error konsol dan 0 permintaan HTTP eksternal. Uji terfokus mencakup Tab langsung setelah Enter atau Escape dan pengurangan gerak. Latar dekoratif tidak menambah area gulir. Retry pada fixture parsial mempertahankan verdict ketika cakupan berubah. Build masih mencatat peringatan bundling Radix. [Build](../output/playwright/interaction-motion/build.txt) · [Regresi](../output/playwright/interaction-motion/regression.txt) · [Fokus dan latar](../output/playwright/interaction-motion/focus-and-backdrop.txt) · [Layar kerja dan retry](../output/playwright/interaction-motion/scenes.txt)
+Build dan regresi Chromium lulus pada 1440, 768, dan 390 px dengan 0 error konsol dan 0 permintaan HTTP eksternal. Uji terfokus mencakup Tab langsung setelah Enter atau Escape dan pengurangan gerak. Latar dekoratif tidak menambah area gulir. Retry pada fixture parsial mempertahankan verdict ketika cakupan berubah. Build masih mencatat peringatan bundling Radix. Build · Regresi · Fokus dan latar · Layar kerja dan retry
 
 ## Perpindahan pintasan · 27 November 2026
 
-Pada **File & hash → Pesan**, rekaman awal menangkap tinggi formulir menyusut 164–185 px pada bingkai pertama, lalu membesar sebelum animasi selesai. Panel sekarang mempertahankan tinggi yang sedang terlihat sampai transisi dimulai. Pengukuran pada 1440, 768, dan 390 px mencatat perubahan 0 px pada bingkai pertama, diikuti penyusutan bertahap. [Jejak sebelum](../output/playwright/shortcut-motion/before/trace.json) · [Jejak sesudah](../output/playwright/shortcut-motion/after/trace.json)
+Pada **File & hash → Pesan**, rekaman awal menangkap tinggi formulir menyusut 164–185 px pada bingkai pertama, lalu membesar sebelum animasi selesai. Panel sekarang mempertahankan tinggi yang sedang terlihat sampai transisi dimulai. Pengukuran pada 1440, 768, dan 390 px mencatat perubahan 0 px pada bingkai pertama, diikuti penyusutan bertahap. Jejak sebelum · Jejak sesudah
 
-Fokus menetap di tombol pintasan. Satu bidang aktif bergeser antar tombol dan petunjuk input berganti dengan transisi. [Rekaman desktop sebelum](../output/playwright/shortcut-motion/before/pintasan-1440-sebelum.webm) · [Desktop sesudah](../output/playwright/shortcut-motion/after/pintasan-1440-sesudah.webm) · [Mobile sesudah](../output/playwright/shortcut-motion/after/pintasan-390-sesudah.webm)
+Fokus menetap di tombol pintasan. Satu bidang aktif bergeser antar tombol dan petunjuk input berganti dengan transisi. Rekaman desktop sebelum · Desktop sesudah · Mobile sesudah
 
-`npm.cmd run build` dan `python scripts/verify-prototype.py` lulus. Chromium menguji pergantian cepat, fokus keyboard, masukan yang sedang diketik, serta mode kurangi gerakan. Regresi mencatat 0 error konsol dan 0 permintaan eksternal. [Regresi](../output/playwright/shortcut-motion/regression.txt) · [Fokus keyboard](../output/playwright/shortcut-motion/keyboard.txt) · [Log build](../output/playwright/shortcut-motion/build.txt)
+`npm.cmd run build` dan `python scripts/verify-prototype.py` lulus. Chromium menguji pergantian cepat, fokus keyboard, masukan yang sedang diketik, serta mode kurangi gerakan. Regresi mencatat 0 error konsol dan 0 permintaan eksternal. Regresi · Fokus keyboard · Log build
 
 ## Penyegaran visual awal
 
