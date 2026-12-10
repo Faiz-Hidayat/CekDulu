@@ -1,10 +1,10 @@
 # Rencana CekDulu
 
-**Status proyek.** Desain **A — Cek Terpandu** dan prototipe lokal disetujui serta dibekukan pada 27 November 2026 (WIB), setelah revisi transisi pintasan. Prototipe tersedia dalam mode **DEMO/SIMULASI** dengan fixture lokal. Backend FastAPI dan API live masing-masing menunggu izin eksplisit yang terpisah. [Acuan desain](DESIGN.md)
+**Status proyek (10 Desember 2026).** Desain **A — Cek Terpandu** dan prototipe lokal disetujui serta dibekukan pada 27 November 2026 (WIB). Backend FastAPI dan pemeriksaan live sudah diizinkan dan berjalan; kunci penyedia disimpan di `backend/.env`. Contoh bawaan tetap berlabel **DEMO/SIMULASI**. [Acuan desain](DESIGN.md)
 
 Gunakan versi beku sebagai acuan untuk perubahan UI yang disetujui kemudian. Sebelum menyatakan perubahan siap, verifikasi kontinuitas gerak, tata letak, dan fokus sesuai [standar transisi](DESIGN.md#standar-transisi).
 
-Tenggat proyek 10 Desember 2026, pukul 23.59 WIB menurut brief. Cocokkan jam tenggat dan rubrik dengan tugas resmi.
+Tenggat proyek 10 Desember 2026. Brief menyebut pukul 23.59 WIB; tim menargetkan penyerahan pukul 18.00 WIB. Cocokkan jam tenggat dan rubrik dengan tugas resmi.
 
 ## Lingkup usulan
 
@@ -13,6 +13,14 @@ Tenggat proyek 10 Desember 2026, pukul 23.59 WIB menurut brief. Cocokkan jam ten
 - **P2** — Metadata `.eml`, pencarian cek fakta, pemeriksaan paparan kata sandi di sisi klien, dan sandbox eksternal bersyarat.
 
 Pakai prioritas fitur dari brief produk. Riset API berfungsi sebagai katalog kandidat. Pemilihan penyedia serta verifikasi akses, kuota, biaya, dan kebijakan data mengikuti izin tahap live. [Brief produk](PROJECT_BRIEF.md) · [Katalog kandidat API](docs/API_RESEARCH.md)
+
+## Status fitur
+
+| Prioritas | Selesai | Tidak dikerjakan |
+| --- | --- | --- |
+| P0 | Cek pesan, OCR tangkapan layar dengan konfirmasi teks, reputasi URL (VirusTotal + Kaspersky OpenTIP), dekode QR lokal, tipe file dan SHA-256, laporan kasus bersama, riwayat | — |
+| P1 | Metadata APK statis, konteks domain/IP, bantuan insiden (halaman Darurat), keaslian gambar (Sightengine) | — |
+| P2 | Metadata `.eml`, pemeriksaan paparan kata sandi di sisi klien (HIBP) | Pencarian cek fakta, sandbox eksternal, asisten AI |
 
 ## Stack disetujui
 
@@ -23,7 +31,7 @@ Antarmuka memakai **React + Vite + TypeScript + CSS**. **FastAPI** adalah piliha
 | Target | Tahap dan gerbang |
 | --- | --- |
 | 25–27 Nov | **Selesai.** Discovery, spesifikasi, dan prototipe mock telah disetujui. Desain dibekukan pada 27 November. |
-| Setelah izin backend | **Ditunda.** Implementasi P0, pipeline Python, tes offline, dan integrasi UI dengan FastAPI menunggu persetujuan untuk mulai. |
-| Setelah izin live terpisah | **Ditunda.** Pengujian dan integrasi API live, termasuk pengiriman data ke penyedia, memerlukan persetujuan eksplisit tersendiri. |
-| 3–5 Des | P1 dan P2 terblokir sampai P0 stabil dan tambahan disetujui. Prioritaskan umpan balik dan perbaikan P0 jika waktu terbatas. |
-| 6–10 Des | Pembekuan fitur, evaluasi, README, video, dan penyerahan mengikuti kesiapan P0 serta peninjauan tim. |
+| Setelah izin backend | **Selesai.** Pipeline Python, tes offline (pytest), dan integrasi UI dengan FastAPI. |
+| Setelah izin live terpisah | **Selesai.** VirusTotal, Kaspersky OpenTIP, Sightengine, AbuseIPDB, DoH, RDAP, dan HIBP diuji dengan input benign. Pengguna menyetujui pengiriman data sekali lewat halaman Ketentuan & Privasi. |
+| 3–5 Des | **Selesai.** P1 dan sebagian P2 (lihat Status fitur). |
+| 6–10 Des | Pembekuan fitur, evaluasi, README, video, dan penyerahan. GitHub Actions menjalankan tes di setiap push. |

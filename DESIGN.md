@@ -45,6 +45,8 @@ spacing: {xs: "4px", sm: "8px", md: "12px", lg: "16px", xl: "24px", xxl: "32px"}
 
 **Status desain — dibekukan pada 27 November 2026 (WIB).** Versi yang disetujui adalah prototipe lokal **A — Cek Terpandu** setelah revisi transisi pintasan **Pesan**, **Tautan & QR**, dan **File & hash**. Tata letak, ilustrasi, gerak, dan tampilan status pada prototipe tersebut menjadi acuan desain. Perubahan desain memerlukan persetujuan baru. [Bukti revisi terakhir](docs/BUILD_LOG.md#perpindahan-pintasan--27-november-2026) · [Status fase proyek](PLANS.md)
 
+**Perubahan setelah pembekuan (10 Desember 2026, keputusan tim).** Izin cek eksternal kini diberikan sekali lewat checkbox di beranda yang menautkan ke halaman **Ketentuan & Privasi**. Tahap Tinjau menampilkan panel layanan eksternal berwarna lilac tanpa checkbox per cek. Halaman **Ketentuan & Privasi** dan **Darurat**, tombol **Baca teks** pada lampiran gambar, serta penerimaan berkas APK dan `.eml` memakai token, komponen, dan standar gerak yang sudah ada. Baris *Analyzer bersama* dan contoh izin di bawah tetap menggambarkan prototipe beku.
+
 Ringkasan, tindakan, dan cakupan tampil langsung. Rincian bukti dapat dibuka sesuai kebutuhan. [Konteks produk dan stack](PRODUCT.md)
 
 Beranda memakai judul editorial terpusat dan formulir di depan latar ilustrasi orisinal. Kepala layar kerja menonjolkan judul, metadata, dan tahap aktif. Lembar grid pink dan lilac membingkai layar kerja dari tepi, dengan detail lebih sedikit di mobile. Dossier kertas berada di panel bahan, pemindai berada di layar progres, dan folder berada di keadaan kosong riwayat. Bukti menunjukkan asal temuan seperti **Tangkapan layar → Tautan yang ditemukan**.
