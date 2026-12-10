@@ -21,6 +21,7 @@ UNKNOWN = "unknown"
 # --- Status sebuah cek ----------------------------------------------------
 COMPLETED = "completed"
 FAILED = "failed"
+RATE_LIMITED = "rate_limited"   # kuota penyedia habis
 NOT_CHECKED = "not_checked"
 
 

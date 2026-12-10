@@ -57,5 +57,4 @@ Skor tersedia pada **Keaslian media**, terpisah dari penilaian keamanan.
 - Ciri URL yang juga umum di situs resmi (HTTP, kata "login", URL panjang) hanya dicatat dan
   tidak menaikkan verdict. Yang menaikkan ke `SUSPICIOUS`: alamat IP, tanda `@`, punycode,
   penyingkat tautan.
-- Kuota VirusTotal habis (HTTP 429) masih tercatat sebagai `failed`, belum `rate_limited`.
-- URL dari QR belum bisa dicek reputasinya dari web (izin belum ditawarkan pada alur QR).
+- Kuota VirusTotal habis (HTTP 429) tercatat sebagai `rate_limited`, berbeda dari `failed`.

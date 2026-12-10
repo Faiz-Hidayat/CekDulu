@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 
 from cekdulu.models import (
     Check, Evidence,
-    COMPLETED, NOT_CHECKED, FAILED,
+    COMPLETED, NOT_CHECKED, FAILED, RATE_LIMITED,
     WARNING, STRONG_FLAG, NO_FLAG, UNKNOWN
 )
 from cekdulu.policy import decide_verdict
@@ -165,6 +165,8 @@ def analyze_url(url, consent=False):
 
         if reputation["status"] == "error":
             checks[1].status = FAILED
+        elif reputation["status"] == "rate_limited":
+            checks[1].status = RATE_LIMITED
 
     evidence.append(
         Evidence(

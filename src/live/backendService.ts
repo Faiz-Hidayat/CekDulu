@@ -134,6 +134,20 @@ export const backendAnalysis: AnalysisService = {
             method: 'static',
             required: true,
           },
+          {
+            id: 'check-url-reputation',
+            artifactId: artifact.id,
+            label: 'Reputasi URL dari QR (jika isinya URL)',
+            source: 'VirusTotal',
+            method: 'lookup',
+            required: true,
+            external: {
+              data: 'Hanya URL hasil pembacaan QR, bukan gambarnya',
+              recipient: 'VirusTotal',
+              purpose: 'Memeriksa reputasi dan indikasi URL berbahaya',
+              visibility: 'URL dikirim ke layanan pihak ketiga melalui API',
+            },
+          },
         ],
       }
     }
@@ -266,7 +280,7 @@ export const backendAnalysis: AnalysisService = {
     if (file) {
       const formData = new FormData()
       formData.append('file', file)
-      formData.append('consent', String(tool !== 'qr' && request.allowExternal === true))
+      formData.append('consent', String(request.allowExternal === true))
       if (tool === 'image') formData.append('case_report', 'true')
 
       let response: Response

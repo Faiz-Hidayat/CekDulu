@@ -42,6 +42,12 @@ def check_url_reputation(url, consent=False):
                 "reason": "URL belum ditemukan dalam database."
             }
 
+        if response.status_code == 429:
+            return {
+                "status": "rate_limited",
+                "reason": "Kuota VirusTotal sedang habis. Coba lagi beberapa saat lagi."
+            }
+
         if response.status_code != 200:
             return {
                 "status": "error",
@@ -98,6 +104,12 @@ def check_file_reputation(sha256, consent=False):
             return {
                 "status": "not_checked",
                 "reason": "File belum ditemukan dalam database."
+            }
+
+        if response.status_code == 429:
+            return {
+                "status": "rate_limited",
+                "reason": "Kuota VirusTotal sedang habis. Coba lagi beberapa saat lagi."
             }
 
         if response.status_code != 200:

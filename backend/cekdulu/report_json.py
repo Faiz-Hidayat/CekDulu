@@ -10,7 +10,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 
 from cekdulu.models import (
-    COMPLETED, FAILED, INCONCLUSIVE, NOT_FLAGGED, STRONG_FLAG, SUSPICIOUS, UNSAFE, WARNING,
+    COMPLETED, FAILED, INCONCLUSIVE, RATE_LIMITED, NOT_FLAGGED, STRONG_FLAG, SUSPICIOUS, UNSAFE, WARNING,
     Check, Report,
 )
 
@@ -40,6 +40,8 @@ def check_entry(check: Check, attempt_id: str) -> dict:
         entry.update(status="completed", coverage="covered", attemptId=attempt_id)
     elif check.status == FAILED:
         entry.update(status="failed", coverage="unavailable", attemptId=attempt_id)
+    elif check.status == RATE_LIMITED:
+        entry.update(status="rate_limited", coverage="unavailable", attemptId=attempt_id)
     if check.reason and check.status != COMPLETED:
         entry["reason"] = check.reason
     return entry
@@ -180,39 +182,17 @@ def to_url_case_report(result, url):
         "verdict": verdict
     }]
 
-    checks = []
-
-    for check in result["checks"]:
-        is_reputation = check.id == "check-url-reputation"
-
-        entry = {
-            "id": check.id,
-            "artifactId": artifact_id,
-            "label": check.label,
-            "source": "VirusTotal" if is_reputation else SOURCE,
-            "method": "lookup" if is_reputation else "static",
-            "required": check.required,
-            "status": None,
-            "coverage": "not_checked"
-        }
-
-        if check.status == COMPLETED:
-            entry["status"] = "completed"
-            entry["coverage"] = "covered"
-            entry["attemptId"] = attempt_id
-
-        elif check.status == "failed":
-            entry["status"] = "failed"
-            entry["coverage"] = "unavailable"
-            entry["attemptId"] = attempt_id
-
-        if is_reputation:
-            reason = result["reputation"].get("reason")
-
-            if reason:
-                entry["reason"] = reason
-
-        checks.append(entry)
+    reason = result["reputation"].get("reason", "")
+    checks = [
+        check_entry(replace(
+            check,
+            artifact_id=artifact_id,
+            source="VirusTotal" if check.id == "check-url-reputation" else "",
+            method="lookup" if check.id == "check-url-reputation" else "static",
+            reason=reason if check.id == "check-url-reputation" else "",
+        ), attempt_id)
+        for check in result["checks"]
+    ]
 
     evidence = []
 
@@ -373,39 +353,17 @@ def to_file_case_report(result, filename, size):
     "verdict": verdict
 }]
 
-    checks = []
-
-    for check in result["checks"]:
-        is_reputation = check.id == "check-file-reputation"
-
-        entry = {
-            "id": check.id,
-            "artifactId": artifact_id,
-            "label": check.label,
-            "source": "VirusTotal" if is_reputation else SOURCE,
-            "method": "lookup" if is_reputation else "static",
-            "required": check.required,
-            "status": None,
-            "coverage": "not_checked"
-        }
-
-        if check.status == COMPLETED:
-            entry["status"] = "completed"
-            entry["coverage"] = "covered"
-            entry["attemptId"] = attempt_id
-
-        elif check.status == "failed":
-            entry["status"] = "failed"
-            entry["coverage"] = "unavailable"
-            entry["attemptId"] = attempt_id
-
-        if is_reputation:
-            reason = result["reputation"].get("reason")
-
-            if reason:
-                entry["reason"] = reason
-
-        checks.append(entry)
+    reason = result["reputation"].get("reason", "")
+    checks = [
+        check_entry(replace(
+            check,
+            artifact_id=artifact_id,
+            source="VirusTotal" if check.id == "check-file-reputation" else "",
+            method="lookup" if check.id == "check-file-reputation" else "static",
+            reason=reason if check.id == "check-file-reputation" else "",
+        ), attempt_id)
+        for check in result["checks"]
+    ]
 
     evidence = [{
         "id": "file-hash",
