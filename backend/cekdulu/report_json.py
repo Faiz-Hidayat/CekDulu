@@ -279,9 +279,9 @@ def _image_security_report(security, filename, size, image_format, hash_consent)
     reputation_check = next(check for check in report["checks"] if check["id"] == "check-file-reputation")
     reputation_check["consent"] = {
         "data": "Hash SHA-256 gambar",
-        "recipient": "VirusTotal",
+        "recipient": "VirusTotal dan Kaspersky OpenTIP",
         "purpose": "Mencocokkan reputasi file gambar",
-        "visibility": "Hanya hash yang dikirim ke VirusTotal",
+        "visibility": "Hanya hash yang dikirim ke VirusTotal dan Kaspersky OpenTIP",
         "decision": "granted" if hash_consent else "declined",
     }
     if report["verdict"] == INCONCLUSIVE:
@@ -422,9 +422,9 @@ def to_file_case_report(result, filename, size, *, artifact_id="live-file"):
         entry = check_entry(replace(
             check,
             artifact_id=artifact_id,
-            source="VirusTotal" if is_reputation else "",
-            method="lookup" if is_reputation else "static",
-            reason=reputation.get("reason", "") if is_reputation else "",
+            source=check.source or ("VirusTotal" if is_reputation else ""),
+            method=check.method or ("lookup" if is_reputation else "static"),
+            reason=check.reason or (reputation.get("reason", "") if is_reputation else ""),
         ), attempt_id)
         if is_reputation and check.status == NOT_CHECKED:
             entry["coverage"] = reputation.get(

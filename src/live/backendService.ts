@@ -192,7 +192,7 @@ export const backendAnalysis: AnalysisService = {
             required: true,
             external: {
               data: 'Hanya URL hasil pembacaan QR, bukan gambarnya',
-              recipient: 'VirusTotal',
+              recipient: 'VirusTotal dan Kaspersky OpenTIP',
               purpose: 'Memeriksa reputasi dan indikasi URL berbahaya',
               visibility: 'URL dikirim ke layanan pihak ketiga melalui API',
             },
@@ -239,7 +239,7 @@ export const backendAnalysis: AnalysisService = {
             required: true,
             external: {
               data: 'Hash SHA-256 file',
-              recipient: 'VirusTotal',
+              recipient: 'VirusTotal dan Kaspersky OpenTIP',
               purpose: 'Memeriksa reputasi file',
               visibility: 'Hanya hash yang dikirim, bukan isi file',
             },
@@ -278,7 +278,7 @@ export const backendAnalysis: AnalysisService = {
             required: true,
             external: {
               data: 'Hash SHA-256 yang ditempel',
-              recipient: 'VirusTotal',
+              recipient: 'VirusTotal dan Kaspersky OpenTIP',
               purpose: 'Memeriksa reputasi file dengan hash ini',
               visibility: 'Hanya hash yang dikirim. Hash bisa menunjukkan file apa yang sedang Anda periksa.',
             },
@@ -362,7 +362,7 @@ export const backendAnalysis: AnalysisService = {
             required: true,
             external: {
               data: 'URL yang dimasukkan pengguna',
-              recipient: 'VirusTotal',
+              recipient: 'VirusTotal dan Kaspersky OpenTIP',
               purpose: 'Memeriksa reputasi dan indikasi URL berbahaya',
               visibility: 'URL dikirim ke layanan pihak ketiga melalui API',
             },
@@ -397,7 +397,7 @@ export const backendAnalysis: AnalysisService = {
           source: 'VirusTotal', method: 'lookup' as const, required: true,
           external: {
             data: 'Hanya tautan yang ditemukan, bukan isi pesan',
-            recipient: 'VirusTotal',
+            recipient: 'VirusTotal dan Kaspersky OpenTIP',
             purpose: 'Memeriksa reputasi dan indikasi tautan berbahaya',
             visibility: 'Tautan dikirim ke layanan pihak ketiga. Jangan izinkan jika tautan berisi token atau data pribadi.',
           },

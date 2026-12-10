@@ -9,7 +9,7 @@ import hashlib
 import re
 import zipfile
 
-from cekdulu.reputation import check_file_reputation
+from cekdulu.reputation import check_file_reputation, check_opentip, opentip_finding
 
 from cekdulu.models import (
     Check, Evidence,
@@ -197,6 +197,16 @@ def analyze_hash(sha256, consent=False):
             finding
         )
     )
+
+    # Penyedia kedua (opsional): Kaspersky OpenTIP, hanya hash yang dikirim.
+    opentip = check_opentip("hash", sha256, consent)
+    signal, status, finding, limitations = opentip_finding(opentip, "file")
+    checks.append(Check(
+        "check-file-opentip", "Reputasi file (Kaspersky OpenTIP)", False, status,
+        source="Kaspersky OpenTIP", method="lookup",
+        reason="" if status == COMPLETED else finding,
+    ))
+    evidence.append(Evidence("file-opentip", "check-file-opentip", signal, finding, limitations=limitations))
 
     verdict = decide_verdict(checks, evidence)
 

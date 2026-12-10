@@ -11,9 +11,9 @@ Proyek kelompok DDP1 (Dasar-Dasar Pemrograman 1). Logika inti (validasi, ekstrak
 | Fitur | Cara kerja | Status |
 |---|---|---|
 | Cek pesan | Aturan regex transparan + kutipan bagian pesan yang jadi bukti; tautan di pesan ikut diperiksa | Live (lokal) |
-| Cek URL | Ciri URL lokal (IP, `@`, punycode, penyingkat) + reputasi VirusTotal | Live, reputasi perlu izin + kunci |
+| Cek URL | Ciri URL lokal (IP, `@`, punycode, penyingkat) + reputasi VirusTotal dan Kaspersky OpenTIP | Live, reputasi perlu izin + kunci |
 | Cek QR | Dekode lokal dengan OpenCV; isi berupa URL masuk ke cek URL yang sama | Live (lokal) |
-| Cek file & hash | SHA-256 dihitung lokal; hanya hash yang dikirim ke VirusTotal | Live, reputasi perlu izin + kunci |
+| Cek file & hash | SHA-256 dihitung lokal; hanya hash yang dikirim ke VirusTotal dan Kaspersky OpenTIP | Live, reputasi perlu izin + kunci |
 | Pemeriksaan gambar | Pilih cek keaslian (AI dan deepfake), keamanan file (format, SHA-256, dan reputasi), atau keduanya | Live, setiap penyedia perlu izin + kunci |
 | Cek password bocor | Hash SHA-1 di browser; hanya 5 karakter awal hash dikirim ke HIBP (k-anonymity) | Live (browser) |
 | Konteks domain/IP | Tempel domain atau IP saja: DNS (DoH), umur domain (RDAP), reputasi IP (AbuseIPDB). Hanya konteks, verdict maksimal `SUSPICIOUS` | Live, perlu izin; AbuseIPDB perlu kunci |
@@ -56,7 +56,7 @@ Status proses (`completed`, `partial`, `failed`, …) disimpan terpisah dari ver
 
 - Tautan **tidak pernah dibuka**, baik oleh server maupun browser. Tautan berisiko ditampilkan sebagai teks.
 - File tidak dijalankan. File dibaca sekali untuk menghitung SHA-256, lalu file sementara dihapus.
-- Setiap pengiriman ke pihak ketiga (VirusTotal, Sightengine, DNS/RDAP) **meminta izin** dan menjelaskan data apa yang dikirim, ke siapa, dan siapa yang bisa melihatnya.
+- Setiap pengiriman ke pihak ketiga (VirusTotal, Kaspersky OpenTIP, Sightengine, DNS/RDAP, AbuseIPDB) **meminta izin** dan menjelaskan data apa yang dikirim, ke siapa, dan siapa yang bisa melihatnya.
 - Password tidak pernah dikirim ke server CekDulu.
 - Kunci API hanya disimpan di `backend/.env`, yang diabaikan git.
 
@@ -107,7 +107,7 @@ cd backend
 python3 -m pytest
 ```
 
-Semua tes berjalan **offline**. Panggilan ke VirusTotal, DNS, RDAP, dan Sightengine diganti data palsu, jadi tes tidak butuh kunci atau internet. Tes mencakup hasil kosong, bukti parsial, kegagalan penyedia, dan batas jumlah tautan.
+Semua tes berjalan **offline**. Panggilan ke VirusTotal, Kaspersky OpenTIP, DNS, RDAP, AbuseIPDB, dan Sightengine diganti data palsu, dan kunci dari `backend/.env` dikosongkan otomatis saat tes, jadi tes tidak butuh kunci atau internet. Tes mencakup hasil kosong, bukti parsial, kegagalan penyedia, dan batas jumlah tautan.
 
 ```bash
 npm run build
@@ -118,7 +118,8 @@ Perintah ini menjalankan typecheck TypeScript lalu build produksi. Uji UI otomat
 ## Keterbatasan
 
 - Deteksi pesan berbasis aturan kata kunci, bisa keliru pada konteks yang tidak biasa. Misalnya "transfer ke rekening resmi" tetap ditandai.
-- Reputasi hanya dari satu penyedia (VirusTotal). Kalau URL atau hash tidak ada di database, hasilnya `INCONCLUSIVE`, bukan aman.
+- Reputasi dari dua penyedia: VirusTotal (wajib untuk verdict `NOT_FLAGGED`) dan Kaspersky OpenTIP (pelengkap; zona merah/oranye tetap menaikkan verdict). Kalau URL atau hash belum ada di database, hasilnya `INCONCLUSIVE`, bukan aman.
+- Kaspersky menolak sebagian bentuk URL populer; saat itu yang dinilai adalah domainnya dan hal ini dicatat di bukti.
 - Ekstraksi teks dari tangkapan layar (OCR) dan metadata APK baru tersedia di mode demo.
 - Cek domain/IP hanya memberi konteks (umur domain, DNS, laporan IP), tidak pernah menyimpulkan `UNSAFE`.
 - Riwayat hanya disimpan sementara di browser dan hilang saat halaman dimuat ulang.

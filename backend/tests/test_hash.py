@@ -39,3 +39,16 @@ def test_endpoint_hash_menolak_format_salah():
     with pytest.raises(HTTPException) as error:
         api_check_hash(HashRequest(sha256="g" * 64))
     assert error.value.status_code == 422
+
+
+def test_opentip_merah_membuat_hash_unsafe(monkeypatch):
+    monkeypatch.setattr("cekdulu.analyzers.file.check_file_reputation",
+                        lambda sha, consent: {"status": "completed", "malicious": 0, "suspicious": 0,
+                                              "harmless": 0, "undetected": 50})
+    monkeypatch.setattr("cekdulu.analyzers.file.check_opentip",
+                        lambda kind, value, consent: {"status": "completed", "zone": "Red", "target": "hash"})
+    from cekdulu.analyzers.file import analyze_hash
+    result = analyze_hash("a" * 64, consent=True)
+    assert result["verdict"] == "UNSAFE"
+    opentip = next(c for c in result["checks"] if c.id == "check-file-opentip")
+    assert opentip.source == "Kaspersky OpenTIP" and opentip.required is False

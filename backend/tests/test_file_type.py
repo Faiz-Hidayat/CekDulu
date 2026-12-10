@@ -44,4 +44,6 @@ def test_pdf_biasa_tidak_menaikkan_verdict(tmp_path, monkeypatch):
     path = write(tmp_path, "upload.tmp", b"%PDF-1.7 sintetis")
     result = analyze_file(path, consent=True, filename="jadwal.pdf")
     assert result["verdict"] == "NOT_FLAGGED"
-    assert [c.id for c in result["checks"]] == ["check-file-hash", "check-file-reputation", "check-file-type"]
+    assert [c.id for c in result["checks"]] == [
+        "check-file-hash", "check-file-reputation", "check-file-opentip", "check-file-type",
+    ]

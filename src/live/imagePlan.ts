@@ -8,9 +8,9 @@ export const imageReputationCheck = {
   id: 'check-file-reputation', artifactId: 'live-image', label: 'Pemeriksaan reputasi file',
   source: 'VirusTotal', method: 'lookup', required: true,
   external: {
-    data: 'Hash SHA-256 gambar', recipient: 'VirusTotal',
+    data: 'Hash SHA-256 gambar', recipient: 'VirusTotal dan Kaspersky OpenTIP',
     purpose: 'Mencocokkan reputasi file gambar',
-    visibility: 'Hanya hash yang dikirim ke VirusTotal',
+    visibility: 'Hanya hash yang dikirim ke VirusTotal dan Kaspersky OpenTIP',
   },
 } satisfies CheckPlan
 

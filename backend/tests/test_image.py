@@ -229,7 +229,7 @@ def test_security_only_ignores_sightengine_consent(provider, reputation_provider
     assert report["imageScope"] == "security"
     assert report["verdict"] == "NOT_FLAGGED"
     assert [check["id"] for check in report["checks"]] == [
-        "check-image-format", "check-file-hash", "check-file-reputation",
+        "check-image-format", "check-file-hash", "check-file-reputation", "check-file-opentip",
     ]
     assert "authenticity" not in report["artifacts"][0]
     provider.assert_not_called()
