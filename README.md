@@ -11,12 +11,12 @@ Proyek kelompok DDP1 (Dasar-Dasar Pemrograman 1). Logika inti (validasi, ekstrak
 | Fitur | Cara kerja | Status |
 |---|---|---|
 | Cek pesan | Aturan regex transparan + kutipan bagian pesan yang jadi bukti; tautan di pesan ikut diperiksa | Live (lokal) |
-| Cek URL | Ciri URL lokal (IP, `@`, punycode, penyingkat) + reputasi VirusTotal dan Kaspersky OpenTIP | Live, reputasi perlu izin + kunci |
+| Cek URL | Ciri URL lokal (IP, `@`, punycode, penyingkat) + reputasi VirusTotal dan Kaspersky OpenTIP | Live, reputasi perlu persetujuan + kunci |
 | Cek QR | Dekode lokal dengan OpenCV; isi berupa URL masuk ke cek URL yang sama | Live (lokal) |
-| Cek file & hash | SHA-256 dihitung lokal; hanya hash yang dikirim ke VirusTotal dan Kaspersky OpenTIP | Live, reputasi perlu izin + kunci |
-| Pemeriksaan gambar | Pilih cek keaslian (AI dan deepfake), keamanan file (format, SHA-256, dan reputasi), atau keduanya | Live, setiap penyedia perlu izin + kunci |
+| Cek file & hash | SHA-256 dihitung lokal; hanya hash yang dikirim ke VirusTotal dan Kaspersky OpenTIP | Live, reputasi perlu persetujuan + kunci |
+| Pemeriksaan gambar | Pilih cek keaslian (AI dan deepfake), keamanan file (format, SHA-256, dan reputasi), atau keduanya | Live, perlu persetujuan + kunci |
 | Cek password bocor | Hash SHA-1 di browser; hanya 5 karakter awal hash dikirim ke HIBP (k-anonymity) | Live (browser) |
-| Konteks domain/IP | Tempel domain atau IP saja: DNS (DoH), umur domain (RDAP), reputasi IP (AbuseIPDB). Hanya konteks, verdict maksimal `SUSPICIOUS` | Live, perlu izin; AbuseIPDB perlu kunci |
+| Konteks domain/IP | Tempel domain atau IP saja: DNS (DoH), umur domain (RDAP), reputasi IP (AbuseIPDB). Hanya konteks, verdict maksimal `SUSPICIOUS` | Live, perlu persetujuan; AbuseIPDB perlu kunci |
 | Contoh simulasi | Fixture sintetis bertanda **DEMO/SIMULASI** untuk semua status hasil | Demo tanpa kunci |
 
 ## Arsitektur
@@ -56,7 +56,9 @@ Status proses (`completed`, `partial`, `failed`, …) disimpan terpisah dari ver
 
 - Tautan **tidak pernah dibuka**, baik oleh server maupun browser. Tautan berisiko ditampilkan sebagai teks.
 - File tidak dijalankan. File dibaca sekali untuk menghitung SHA-256, lalu file sementara dihapus.
-- Setiap pengiriman ke pihak ketiga (VirusTotal, Kaspersky OpenTIP, Sightengine, DNS/RDAP, AbuseIPDB) **meminta izin** dan menjelaskan data apa yang dikirim, ke siapa, dan siapa yang bisa melihatnya.
+- Pengiriman ke pihak ketiga (VirusTotal, Kaspersky OpenTIP, Sightengine, DNS/RDAP, AbuseIPDB, HIBP) memerlukan **persetujuan eksplisit sekali** lewat dialog awal dan halaman **Ketentuan & Privasi** (menu *Privasi*). Halaman itu menjelaskan data apa yang dikirim, ke siapa, dan siapa yang bisa melihatnya. Setelah setuju, tidak ada lagi checkbox izin di setiap cek; tahap Tinjau tetap menyebut layanan yang dipakai.
+- Pilihan bisa diubah kapan pun. Tanpa persetujuan, hanya cek lokal yang berjalan dan hasilnya jujur (`INCONCLUSIVE` bila bukti belum cukup). Pilihan disimpan di `localStorage` browser dan diminta ulang bila daftar penerima berubah.
+- URL yang memuat token/OTP/sesi (`?token=`, `?otp=`, `?code=`, dll.) **tidak pernah dikirim** keluar walau cek eksternal aktif.
 - Password tidak pernah dikirim ke server CekDulu.
 - Kunci API hanya disimpan di `backend/.env`, yang diabaikan git.
 

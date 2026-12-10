@@ -5,6 +5,7 @@ import type { PasswordResult } from '../analysis/passwordCheck'
 import { WorkspaceHeader } from '../components/Workspace'
 import { Button, Icon, InlineNotice } from '../components/ui'
 import './password.css'
+import './policy.css'
 
 type State =
   | { phase: 'idle' }
@@ -12,9 +13,8 @@ type State =
   | { phase: 'done'; result: PasswordResult }
   | { phase: 'error'; message: string }
 
-export function PasswordCheck() {
+export function PasswordCheck({ externalAllowed, onOpenPolicy }: { externalAllowed: boolean; onOpenPolicy: () => void }) {
   const [password, setPassword] = useState('')
-  const [consent, setConsent] = useState(false)
   const [state, setState] = useState<State>({ phase: 'idle' })
   const job = useRef<AbortController | null>(null)
   const checking = state.phase === 'checking'
@@ -24,7 +24,7 @@ export function PasswordCheck() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!password || !consent || checking) return
+    if (!password || !externalAllowed || checking) return
 
     job.current?.abort()
     const controller = new AbortController()
@@ -67,14 +67,17 @@ export function PasswordCheck() {
           <li>Password tidak dikirim ke server CekDulu, tidak disimpan, dan tidak masuk Riwayat.</li>
         </ul>
 
-        <label className="password-consent">
-          <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
-          <span>Saya setuju 5 karakter pertama hash password ini dikirim ke layanan HIBP.</span>
-        </label>
+        {!externalAllowed && (
+          <p className="password-consent">
+            <span>Cek ini memakai layanan HIBP, sedangkan cek eksternal sedang nonaktif.{' '}
+              <button type="button" className="link-button" onClick={onOpenPolicy}>Aktifkan di Ketentuan &amp; Privasi</button>
+            </span>
+          </p>
+        )}
 
         <div className="password-actions">
           <span className="local-note"><Icon name="lock" size={17} /> Pencocokan hasil dilakukan di browser ini.</span>
-          <Button type="submit" suffix="arrow" disabled={!password || !consent || checking}>
+          <Button type="submit" suffix="arrow" disabled={!password || !externalAllowed || checking}>
             {checking ? 'Memeriksa…' : 'Cek password'}
           </Button>
         </div>

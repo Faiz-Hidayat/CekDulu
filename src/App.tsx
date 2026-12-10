@@ -3,12 +3,15 @@ import type { FormEvent } from 'react'
 import { exampleDraft, isImageFilename, matchExample, validateDraft, validationExamples } from './analysis/input'
 import type { Draft } from './analysis/input'
 import type { AnalysisService, CaseReport, DemoExample, Specialist } from './analysis/model'
+import { loadChoice, saveChoice } from './analysis/consent'
+import type { ExternalChoice } from './analysis/consent'
 import { DemoBadge } from './components/ui'
 import { Analyzer, checksForReview, defaultReview, Progress } from './screens/Analyze'
 import type { ReviewState } from './screens/Analyze'
 import { Home } from './screens/Home'
 import { History } from './screens/History'
 import { PasswordCheck } from './screens/Password'
+import { ConsentDialog, Policy } from './screens/Policy'
 import { Result } from './screens/Report'
 import type { SavedCase } from './screens/Report'
 
@@ -19,6 +22,7 @@ type View =
   | { name: 'result'; record: SavedCase; preview?: File }
   | { name: 'history' }
   | { name: 'password' }
+  | { name: 'policy' }
 
 type ReturnView = Extract<View, { name: 'analyzer' | 'result' }>
 type Run = (update: (snapshot: CaseReport) => void, signal: AbortSignal) => Promise<CaseReport>
@@ -32,6 +36,9 @@ export function App({ service }: { service: AnalysisService }) {
   const [error, setError] = useState<Feedback>()
   const [busy, setBusy] = useState(false)
   const [announcement, setAnnouncement] = useState('')
+  const [choice, setChoice] = useState<ExternalChoice | undefined>(loadChoice)
+  const [askConsent, setAskConsent] = useState(() => loadChoice() === undefined)
+  const externalAllowed = choice === 'granted'
   const mainRef = useRef<HTMLElement>(null)
   const lastView = useRef<View['name']>('home')
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -52,6 +59,18 @@ export function App({ service }: { service: AnalysisService }) {
     setBusy(false)
     setError(undefined)
     setView(next)
+  }
+
+  function choose(next: ExternalChoice) {
+    saveChoice(next)
+    setChoice(next)
+    setAskConsent(false)
+    setAnnouncement(next === 'granted' ? 'Cek eksternal diaktifkan.' : 'Hanya cek lokal yang dijalankan.')
+  }
+
+  function openPolicy() {
+    setAskConsent(false)
+    navigate({ name: 'policy' })
   }
 
   function newCase() {
@@ -184,9 +203,10 @@ export function App({ service }: { service: AnalysisService }) {
         <div className="header-inner">
           <button className="wordmark motion-in" type="button" aria-label="CekDulu, cek baru" onClick={newCase}>Cek<span>Dulu</span></button>
           <nav className="main-nav motion-in" aria-label="Navigasi utama">
-            <button type="button" onClick={newCase} aria-current={view.name !== 'history' && view.name !== 'password' ? 'page' : undefined}>Cek baru</button>
+            <button type="button" onClick={newCase} aria-current={!['history', 'password', 'policy'].includes(view.name) ? 'page' : undefined}>Cek baru</button>
             <button type="button" onClick={() => navigate({ name: 'history' })} aria-current={view.name === 'history' ? 'page' : undefined}>Riwayat</button>
             <button type="button" onClick={() => navigate({ name: 'password' })} aria-current={view.name === 'password' ? 'page' : undefined}>Cek password</button>
+            <button type="button" onClick={openPolicy} aria-current={view.name === 'policy' ? 'page' : undefined}>Privasi</button>
           </nav>
           {view.name === 'result' && (
             <DemoBadge live={view.record.report.mode === 'live'} />
@@ -208,6 +228,7 @@ export function App({ service }: { service: AnalysisService }) {
           }} onSubmit={submitDraft} />}
 
         {view.name === 'analyzer' && <Analyzer review={view.review} adding={Boolean(view.previous)} error={error?.message}
+          externalAllowed={externalAllowed} onOpenPolicy={openPolicy}
           preview={view.review.plan.externalConsent === 'per-check' ? draft.file?.payload : undefined}
           onUpdate={(review) => setView({ ...view, review })}
           onBack={() => navigate(view.previous ? { name: 'result', record: view.previous } : { name: 'home' })}
@@ -239,8 +260,10 @@ export function App({ service }: { service: AnalysisService }) {
             setAnnouncement(record.report.mode === 'live' ? 'Entri pemeriksaan dihapus.' : 'Entri simulasi dihapus.')
             mainRef.current?.querySelector('h1')?.focus({ preventScroll: true })
           }} />}
-      {view.name === 'password' && <PasswordCheck />}
+      {view.name === 'password' && <PasswordCheck externalAllowed={externalAllowed} onOpenPolicy={openPolicy} />}
+      {view.name === 'policy' && <Policy choice={choice} onChoose={choose} />}
       </main>
+      <ConsentDialog open={askConsent} onChoose={choose} onReadPolicy={openPolicy} />
       <span className="visually-hidden" role="status">{announcement}</span>
     </>
   )
