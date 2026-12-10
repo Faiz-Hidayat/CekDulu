@@ -5,6 +5,7 @@ export type ArtifactKind = 'message' | 'screenshot' | 'url' | 'qr' | 'file' | 'h
 export type Method = 'context' | 'extraction' | 'lookup' | 'static' | 'dynamic' | 'authenticity'
 export type Signal = 'strong_flag' | 'warning' | 'no_flag' | 'unknown'
 export type Specialist = 'message' | 'url' | 'file'
+export type LiveFileTool = 'file' | 'qr' | 'image'
 
 export interface Artifact {
   id: string
@@ -18,6 +19,7 @@ export interface Artifact {
   authenticity?: {
     assessment: 'possible_ai_generated' | 'possible_manipulated' | 'no_indication' | 'inconclusive' | 'not_checked'
     evidenceIds: string[]
+    scores?: { aiGenerated?: number; deepfake?: number }
   }
 }
 
@@ -121,5 +123,5 @@ export interface AnalysisService {
   createLive?(text: string): DemoExample
 
   /** Opsional: buat kasus live dari file yang di-upload. */
-  createLiveFile?(file: File, tool?: 'file' | 'qr'): DemoExample
+  createLiveFile?(file: File, tool?: LiveFileTool): DemoExample
 }

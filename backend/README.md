@@ -1,6 +1,6 @@
 # Backend CekDulu (Python)
 
-Logika inti analisis pesan. Belum memakai FastAPI atau API eksternal; semua jalan offline.
+FastAPI menjalankan analisis lokal. Pemeriksaan eksternal memerlukan izin pengguna dan konfigurasi penyedia.
 
 ```
 backend/
@@ -38,6 +38,14 @@ npm run dev
 Buka http://127.0.0.1:5173, ketik pesan sendiri, lalu periksa. Contoh demo bawaan tetap memakai
 fixture simulasi; pesan bebas dikirim ke `POST /api/check-message` (lihat `src/live/backendService.ts`).
 Dokumentasi API interaktif: http://127.0.0.1:8000/docs
+
+## Memeriksa keaslian gambar
+
+Pilih **Pesan & tangkapan layar**, lalu unggah JPG, PNG, atau WebP hingga 5 MB dan tinjau pemeriksaan.
+Setelah pengguna menyetujui pengiriman, backend meminta skor gambar AI dan deepfake ke Sightengine.
+Atur `SIGHTENGINE_API_USER` dan `SIGHTENGINE_API_SECRET` pada lingkungan proses backend untuk memakai penyedia.
+Pengguna yang memilih **Lanjutkan tanpa cek eksternal** mendapat laporan dilewati dan gambar tetap di browser.
+Skor tersedia pada **Keaslian media**, terpisah dari penilaian keamanan.
 
 ## Batasan
 

@@ -51,6 +51,7 @@ export function Analyzer({ review, adding, onUpdate, onBack, onRun, error }: Ana
   const { plan, confirmed, text, optional, consent } = review
   const selected = plan.checks.filter((check) => check.required || optional.includes(check.id))
   const externalChecks = selected.filter((check) => check.external)
+  const checksImageAuthenticity = externalChecks.some(({ method }) => method === 'authenticity')
   const expected = plan.confirmation?.exampleText
   const textMatches = expected === undefined || text.trim() === expected.trim()
   const assetPath = plan.example.input.kind === 'file' ? plan.example.input.publicPath : undefined
@@ -151,6 +152,7 @@ export function Analyzer({ review, adding, onUpdate, onBack, onRun, error }: Ana
                 ? 'Data pemeriksaan akan dikirim ke layanan eksternal jika Anda memberikan izin.'
                 : 'Ini simulasi izin. Data demo tetap di perangkat.'}
             </p>
+            {checksImageAuthenticity && <p className="small">Gunakan gambar yang boleh dibagikan. Simpan OTP, kredensial, dan percakapan privat di perangkat Anda.</p>}
             <div className="consent-details">
               {externalChecks.map(({ id, external }) => external && (
                 <dl className="consent-data" key={id}>
@@ -180,7 +182,7 @@ export function Analyzer({ review, adding, onUpdate, onBack, onRun, error }: Ana
           ref={startRef}
           suffix="arrow"
           disabled={!confirmed || (externalChecks.length > 0 && !consent)}
-          onClick={() => onRun(externalChecks.length > 0)}
+          onClick={() => onRun(consent && externalChecks.length > 0)}
         >
           {plan.example.id.startsWith('live-')
             ? 'Mulai pemeriksaan'
@@ -189,7 +191,9 @@ export function Analyzer({ review, adding, onUpdate, onBack, onRun, error }: Ana
         {externalChecks.length > 0 && (
           <div className="local-choice">
             <Button styleKind="secondary" disabled={!confirmed} aria-describedby="local-checks-note" onClick={() => onRun(false)}>Lanjutkan tanpa cek eksternal</Button>
-            <p id="local-checks-note" className="small muted">Hasil hanya mencakup pemeriksaan lokal.</p>
+            <p id="local-checks-note" className="small muted">
+              {checksImageAuthenticity ? 'Gambar tetap di perangkat dan cek keaslian dilewati.' : 'Hasil hanya mencakup pemeriksaan lokal.'}
+            </p>
           </div>
         )}
       </div>

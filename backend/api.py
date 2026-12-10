@@ -7,6 +7,8 @@ Lalu buka http://127.0.0.1:8000/docs untuk mencoba API-nya langsung.
 """
 
 
+from typing import Annotated
+
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -14,6 +16,7 @@ from pydantic import BaseModel, Field
 from cekdulu.pipeline import check_message
 from cekdulu.report_json import (
     to_case_report,
+    to_image_case_report,
     to_url_case_report,
     to_file_case_report,
     to_qr_case_report
@@ -222,10 +225,26 @@ def api_check_qr(
 
         file.file.close()
 
+IMAGE_EXTENSIONS = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
+
+
+def image_matches_type(data: bytes, content_type: str) -> bool:
+    if content_type == "image/jpeg":
+        return data.startswith(b"\xff\xd8\xff")
+    if content_type == "image/png":
+        return data.startswith(b"\x89PNG\r\n\x1a\n")
+    return data.startswith(b"RIFF") and data[8:12] == b"WEBP"
+
+
 @app.post("/api/check-image")
 def api_check_image(
     file: UploadFile = File(...),
-    consent: bool = Form(False)
+    consent: Annotated[bool, Form()] = False,
+    case_report: Annotated[bool, Form()] = False,
 ):
     max_size = 5 * 1024 * 1024
 
@@ -236,9 +255,7 @@ def api_check_image(
                 detail="Izin pengiriman gambar belum diberikan."
             )
 
-        if file.content_type not in (
-            "image/jpeg", "image/png", "image/webp"
-        ):
+        if file.content_type not in IMAGE_EXTENSIONS:
             raise HTTPException(
                 status_code=422,
                 detail="Gunakan gambar JPG, PNG, atau WEBP."
@@ -258,11 +275,16 @@ def api_check_image(
                 detail="File gambar kosong."
             )
 
-        return check_image(
-            image_bytes,
-            file.filename or "image",
-            consent
-        )
+        if not image_matches_type(image_bytes, file.content_type):
+            raise HTTPException(
+                status_code=422,
+                detail="Isi file tidak cocok dengan format gambar yang dipilih."
+            )
+
+        result = check_image(image_bytes, "gambar" + IMAGE_EXTENSIONS[file.content_type], consent)
+        if case_report:
+            return to_image_case_report(result, file.filename or "Gambar")
+        return result
 
     finally:
         file.file.close()

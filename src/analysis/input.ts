@@ -1,7 +1,8 @@
 import type { DemoExample } from './model'
 
 export const MAX_FILE_SIZE = 5 * 1024 * 1024
-export const ACCEPTED_FILES = '.png,.jpg,.jpeg,.webp,.txt,.pdf'
+export const ACCEPTED_IMAGES = '.png,.jpg,.jpeg,.webp'
+export const ACCEPTED_FILES = `${ACCEPTED_IMAGES},.txt,.pdf`
 export const FILE_HINT = 'PNG, JPG, WebP, TXT, PDF · maks. 5 MB'
 
 export const validationExamples: DemoExample[] = [

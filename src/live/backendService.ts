@@ -1,6 +1,7 @@
 import { createUUID } from '../uuid'
-import type { AnalysisService, CaseReport, DemoExample } from '../analysis/model'
+import type { AnalysisService, CaseReport, DemoExample, LiveFileTool } from '../analysis/model'
 import { mockAnalysis } from '../mock/service'
+import { imageArtifact, imageCheck, imageWithoutConsent } from './imageReport'
 
 // Alamat backend Python (FastAPI). Bisa diganti lewat file .env: VITE_BACKEND_URL=...
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL ?? 'http://127.0.0.1:8000'
@@ -9,7 +10,12 @@ const LIVE_PREFIX = 'live-'
 // Teks pesan yang sedang diperiksa, disimpan per id kasus live.
 const liveTexts = new Map<string, string>()
 const liveFiles = new Map<string, File>()
-const liveFileTools = new Map<string, 'file' | 'qr'>()
+const liveFileTools = new Map<string, LiveFileTool>()
+const fileEndpoints: Record<LiveFileTool, string> = {
+  file: '/api/check-file',
+  qr: '/api/check-qr',
+  image: '/api/check-image',
+}
 
 function isLive(id: string) {
   return id.startsWith(LIVE_PREFIX)
@@ -40,15 +46,15 @@ function liveExample(id: string, text: string): DemoExample {
 function liveFileExample(
   id: string,
   file: File,
-  tool: 'file' | 'qr' = 'file'
+  tool: LiveFileTool = 'file'
 ): DemoExample {
   return {
     id,
     title: tool === 'qr'
       ? 'QR Code yang diperiksa'
-      : 'File yang diperiksa',
-    detail: 'LIVE · Dianalisis oleh backend Python lokal.',
-    specialist: 'file',
+      : tool === 'image' ? 'Gambar yang diperiksa' : 'File yang diperiksa',
+    detail: tool === 'image' ? 'LIVE · Pemeriksaan keaslian media oleh Sightengine.' : 'LIVE · Dianalisis oleh backend Python lokal.',
+    specialist: tool === 'image' ? 'message' : 'file',
     input: {
       kind: 'file',
       name: file.name,
@@ -71,7 +77,7 @@ export const backendAnalysis: AnalysisService = {
     return liveExample(id, text)
   },
 
-    createLiveFile(file, tool = 'file') {
+  createLiveFile(file, tool = 'file') {
     const id = `${LIVE_PREFIX}${createUUID()}`
     liveFiles.set(id, file)
     liveFileTools.set(id, tool)
@@ -84,7 +90,15 @@ export const backendAnalysis: AnalysisService = {
 
     const file = liveFiles.get(exampleId)
 
-        const tool = liveFileTools.get(exampleId) ?? 'file'
+    const tool = liveFileTools.get(exampleId) ?? 'file'
+
+    if (file && tool === 'image') {
+      return {
+        example: liveFileExample(exampleId, file, tool),
+        artifacts: [imageArtifact(file.name)],
+        checks: [imageCheck],
+      }
+    }
 
     if (file && tool === 'qr') {
       const artifact = {
@@ -211,15 +225,21 @@ export const backendAnalysis: AnalysisService = {
     const file = liveFiles.get(request.exampleId)
     const tool = liveFileTools.get(request.exampleId) ?? 'file'
 
+    if (file && tool === 'image' && !request.allowExternal) {
+      signal.throwIfAborted()
+      return imageWithoutConsent(request.exampleId, file.name)
+    }
+
     if (file) {
       const formData = new FormData()
       formData.append('file', file)
       formData.append('consent', String(tool !== 'qr' && request.allowExternal === true))
+      if (tool === 'image') formData.append('case_report', 'true')
 
       let response: Response
 
       try {
-        response = await fetch(`${BACKEND_URL}${tool === 'qr' ? '/api/check-qr' : '/api/check-file'}`, {
+        response = await fetch(`${BACKEND_URL}${fileEndpoints[tool]}`, {
           method: 'POST',
           body: formData,
           signal,
@@ -241,7 +261,13 @@ export const backendAnalysis: AnalysisService = {
         )
       }
 
-      return await response.json() as CaseReport
+      const report = await response.json() as CaseReport
+      if (tool === 'image' && (
+        report?.mode !== 'live' || !Array.isArray(report.artifacts) || !Array.isArray(report.checks)
+      )) {
+        throw new Error('Format laporan gambar belum didukung. Gunakan backend CekDulu versi terbaru.')
+      }
+      return report
     }
 
     const text = liveTexts.get(request.exampleId)

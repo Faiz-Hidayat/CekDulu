@@ -25,6 +25,10 @@ const authenticityLabels = {
   no_indication: 'Tidak ada indikasi', inconclusive: 'Belum dapat disimpulkan', not_checked: 'Belum diperiksa',
 }
 
+function formatScore(score?: number) {
+  return score === undefined ? 'Tidak tersedia' : `${(score * 100).toLocaleString('id-ID', { maximumFractionDigits: 2 })}%`
+}
+
 const verdictArtwork = {
   UNSAFE: unsafeArt,
   SUSPICIOUS: suspiciousArt,
@@ -169,7 +173,16 @@ const canCheckQrUrl =
             <section className="panel screen-panel authenticity-panel motion-in" aria-labelledby="auth-heading">
               <h2 id="auth-heading">Keaslian media</h2>
               {authenticity.map((artifact) => artifact.authenticity && (
-                <p className="authenticity-assessment" key={artifact.id}><Icon name="image" />{authenticityLabels[artifact.authenticity.assessment]}</p>
+                <div key={artifact.id}>
+                  <p className="authenticity-assessment"><Icon name="image" />{authenticityLabels[artifact.authenticity.assessment]}</p>
+                  {artifact.authenticity.scores && (
+                    <div className="small">
+                      <p>Skor gambar AI: <strong>{formatScore(artifact.authenticity.scores.aiGenerated)}</strong></p>
+                      <p>Skor deepfake: <strong>{formatScore(artifact.authenticity.scores.deepfake)}</strong></p>
+                      <p className="muted">Skor indikasi bukan bukti mutlak keaslian atau keamanan gambar.</p>
+                    </div>
+                  )}
+                </div>
               ))}
             </section>
           )}
