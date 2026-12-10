@@ -11,12 +11,16 @@ Proyek kelompok DDP1 (Dasar-Dasar Pemrograman 1). Logika inti (validasi, ekstrak
 | Fitur | Cara kerja | Status |
 |---|---|---|
 | Cek pesan | Aturan regex transparan + kutipan bagian pesan yang jadi bukti; tautan di pesan ikut diperiksa | Live (lokal) |
+| Baca teks tangkapan layar | OCR lokal (RapidOCR) di server CekDulu. Teks hasil baca bisa dikoreksi, lalu diperiksa seperti pesan. Asal bukti tercatat: Tangkapan layar → Teks → Tautan | Live (lokal) |
 | Cek URL | Ciri URL lokal (IP, `@`, punycode, penyingkat) + reputasi VirusTotal dan Kaspersky OpenTIP | Live, reputasi perlu persetujuan + kunci |
 | Cek QR | Dekode lokal dengan OpenCV; isi berupa URL masuk ke cek URL yang sama | Live (lokal) |
 | Cek file & hash | SHA-256 dihitung lokal; hanya hash yang dikirim ke VirusTotal dan Kaspersky OpenTIP | Live, reputasi perlu persetujuan + kunci |
+| Metadata APK | `AndroidManifest.xml` dibaca statis tanpa memasang aplikasi: paket, versi, dan izin. Izin SMS, aksesibilitas, notifikasi, overlay, atau admin perangkat ditandai peringatan, tanpa klaim malware | Live (lokal) |
+| Email `.eml` | Header pengirim (Reply-To beda domain, nama yang memuat alamat lain, email gratis yang mengaku lembaga), SPF/DKIM/DMARC dari `Authentication-Results`, teks tautan vs tujuannya, lampiran (SHA-256 lokal, jenis berisiko), dan isi lewat cek pesan | Live (lokal); reputasi tautan perlu persetujuan + kunci |
 | Pemeriksaan gambar | Pilih cek keaslian (AI dan deepfake), keamanan file (format, SHA-256, dan reputasi), atau keduanya | Live, perlu persetujuan + kunci |
 | Cek password bocor | Hash SHA-1 di browser; hanya 5 karakter awal hash dikirim ke HIBP (k-anonymity) | Live (browser) |
 | Konteks domain/IP | Tempel domain atau IP saja: DNS (DoH), umur domain (RDAP), reputasi IP (AbuseIPDB). Hanya konteks, verdict maksimal `SUSPICIOUS` | Live, perlu persetujuan; AbuseIPDB perlu kunci |
+| Darurat (bantuan insiden) | Pilih apa yang sudah terjadi (transfer, OTP, APK, akun diambil alih, …). Pohon keputusan lokal menyusun langkah aman dari yang paling mendesak beserta kanal resmi: IASC OJK, Kontak OJK 157, CekRekening, AduanNomor, Patroli Siber, iDebKu. Tidak melapor otomatis | Live (lokal) |
 | Contoh simulasi | Fixture sintetis bertanda **DEMO/SIMULASI** untuk semua status hasil | Demo tanpa kunci |
 
 ## Arsitektur
@@ -26,9 +30,10 @@ Browser (React + Vite + TypeScript)          Backend (Python + FastAPI)
 ┌─────────────────────────────┐   JSON     ┌──────────────────────────────────────────┐
 │ Home → Tinjau → Periksa →   │ ─────────▶ │ api.py           validasi tipe & ukuran  │
 │ Hasil (CaseReport)          │            │ analyzers/       message, url, qr, file, │
-│                             │ ◀───────── │                  host (adapter penyedia) │
-│ mock/  fixture DEMO         │ CaseReport │ policy.py        bukti → verdict         │
-│ live/  pemanggil backend    │            │ report_json.py   → CaseReport            │
+│ Darurat, Privasi, Password  │ ◀───────── │                  apk, eml, ocr, host     │
+│ mock/  fixture DEMO         │ CaseReport │ incident.py      pohon keputusan Darurat │
+│ live/  pemanggil backend    │            │ policy.py        bukti → verdict         │
+│                             │            │ report_json.py   → CaseReport            │
 └─────────────────────────────┘            └──────────────────────────────────────────┘
 ```
 
@@ -56,6 +61,9 @@ Status proses (`completed`, `partial`, `failed`, …) disimpan terpisah dari ver
 
 - Tautan **tidak pernah dibuka**, baik oleh server maupun browser. Tautan berisiko ditampilkan sebagai teks.
 - File tidak dijalankan. File dibaca sekali untuk menghitung SHA-256, lalu file sementara dihapus.
+- APK tidak dipasang atau dijalankan; hanya `AndroidManifest.xml` yang dibaca, dengan batas ukuran. Email tidak dirender sebagai HTML dan lampirannya tidak dibuka; yang dicatat hanya nama, jenis, ukuran, dan SHA-256.
+- OCR tangkapan layar berjalan di server CekDulu sendiri (model RapidOCR ikut terpasang), jadi gambar chat pribadi tidak dikirim ke layanan lain.
+- Halaman **Darurat** tidak menyimpan pilihan dan tidak melapor atas nama pengguna. Nomor bank sengaja tidak dicantumkan agar pengguna memakai nomor di kartu atau aplikasi resmi.
 - Pengiriman ke pihak ketiga (VirusTotal, Kaspersky OpenTIP, Sightengine, DNS/RDAP, AbuseIPDB, HIBP) memerlukan **persetujuan eksplisit sekali** lewat checkbox di halaman input, yang menautkan ke halaman lengkap **Ketentuan & Privasi** (juga di menu *Privasi*). Halaman itu menjelaskan data apa yang dikirim, ke siapa, dan siapa yang bisa melihatnya. Setelah setuju, tidak ada lagi checkbox izin di setiap cek; tahap Tinjau tetap menyebut layanan yang dipakai.
 - Pilihan bisa diubah kapan pun. Tanpa persetujuan, hanya cek lokal yang berjalan dan hasilnya jujur (`INCONCLUSIVE` bila bukti belum cukup). Pilihan disimpan di `localStorage` browser dan diminta ulang bila daftar penerima berubah.
 - URL yang memuat token/OTP/sesi (`?token=`, `?otp=`, `?code=`, dll.) **tidak pernah dikirim** keluar walau cek eksternal aktif.
@@ -113,13 +121,13 @@ cd backend
 python3 -m pytest
 ```
 
-Semua tes berjalan **offline**. Panggilan ke VirusTotal, Kaspersky OpenTIP, DNS, RDAP, AbuseIPDB, dan Sightengine diganti data palsu, dan kunci dari `backend/.env` dikosongkan otomatis saat tes, jadi tes tidak butuh kunci atau internet. Tes mencakup hasil kosong, bukti parsial, kegagalan penyedia, dan batas jumlah tautan.
+Semua tes berjalan **offline**. Panggilan ke VirusTotal, Kaspersky OpenTIP, DNS, RDAP, AbuseIPDB, dan Sightengine diganti data palsu, dan kunci dari `backend/.env` dikosongkan otomatis saat tes, jadi tes tidak butuh kunci atau internet. Tes mencakup hasil kosong, bukti parsial, kegagalan penyedia, dan batas jumlah tautan. APK dan email untuk tes dibuat sintetis saat tes berjalan ([apk_fixture.py](backend/tests/apk_fixture.py), [test_eml.py](backend/tests/test_eml.py)), jadi repo tidak memuat sampel berbahaya.
 
 ```bash
 npm run build
 ```
 
-Perintah ini menjalankan typecheck TypeScript lalu build produksi. Untuk menguji mode demo dengan [Playwright](scripts/verify-prototype.py), jalankan frontend lalu jalankan perintah berikut dari root repo.
+Perintah ini menjalankan typecheck TypeScript lalu build produksi. Setiap push dan pull request menjalankan tes backend serta typecheck dan build frontend di GitHub Actions ([ci.yml](.github/workflows/ci.yml)). Untuk menguji mode demo dengan [Playwright](scripts/verify-prototype.py), jalankan frontend lalu jalankan perintah berikut dari root repo.
 
 ```bash
 python3 -m pip install playwright
@@ -134,7 +142,10 @@ Jika frontend berjalan di port lain, atur `CEKDULU_PREVIEW_URL` ke alamat lokaln
 - Deteksi pesan berbasis aturan kata kunci, bisa keliru pada konteks yang tidak biasa. Misalnya "transfer ke rekening resmi" tetap ditandai.
 - Reputasi dari dua penyedia: VirusTotal (wajib untuk verdict `NOT_FLAGGED`) dan Kaspersky OpenTIP (pelengkap; zona merah/oranye tetap menaikkan verdict). Kalau URL atau hash belum ada di database, hasilnya `INCONCLUSIVE`, bukan aman.
 - Kaspersky menolak sebagian bentuk URL populer; saat itu yang dinilai adalah domainnya dan hal ini dicatat di bukti.
-- Ekstraksi teks dari tangkapan layar (OCR) dan metadata APK baru tersedia di mode demo.
+- OCR bisa salah membaca huruf, angka, atau tautan, terutama pada gambar buram. Karena itu teks ditampilkan dulu untuk dikoreksi.
+- Metadata APK hanya berasal dari manifest. Izin menunjukkan kemampuan, bukan bukti niat jahat, dan manifest yang sengaja dirusak bisa gagal dibaca (hasil `INCONCLUSIVE`).
+- Header email bisa dipalsukan. SPF/DKIM/DMARC hanya dibaca dari header `Authentication-Results` teratas, yang ikut tersimpan bila email diunduh lewat menu *Tampilkan asli*.
+- Panduan Darurat bersifat umum dan bukan nasihat hukum.
 - Cek domain/IP hanya memberi konteks (umur domain, DNS, laporan IP), tidak pernah menyimpulkan `UNSAFE`.
 - Riwayat hanya disimpan sementara di browser dan hilang saat halaman dimuat ulang.
 
@@ -152,6 +163,6 @@ Pembagian kerja berikut sesuai riwayat commit:
 
 | Anggota | Kontribusi utama |
 |---|---|
-| Muhammad Faiz Hidayat | Desain dan frontend (React), prototipe demo, alur pemeriksaan tautan di pesan |
-| Muhamad Anggito Abimanyu | Backend analisis pesan dan aturan verdict, integrasi frontend–backend, cek password (HIBP), cek domain/IP |
-| Muhammad Rafasya Ararya | Cek URL, file, dan QR (VirusTotal, OpenCV), keaslian gambar (Sightengine), perbaikan UI hasil |
+| Muhammad Faiz Hidayat | Desain dan frontend (React), prototipe demo, alur pemeriksaan tautan di pesan, tipe file, halaman Darurat, OCR di beranda, pembaca manifest APK |
+| Muhamad Anggito Abimanyu | Backend analisis pesan dan aturan verdict, integrasi frontend–backend, cek password (HIBP), cek domain/IP, Ketentuan & Privasi, bantuan insiden, analisis email, CI |
+| Muhammad Rafasya Ararya | Cek URL, file, dan QR (VirusTotal, OpenCV), keaslian gambar (Sightengine), Kaspersky OpenTIP, perbaikan UI hasil dan Cek password, OCR lokal (RapidOCR), unggah APK |
