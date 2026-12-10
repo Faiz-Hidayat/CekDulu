@@ -19,6 +19,7 @@ from cekdulu.report_json import (
     to_qr_case_report
 )
 from cekdulu.analyzers.url import analyze_url
+from cekdulu.analyzers.host import analyze_host
 
 import os
 import tempfile
@@ -50,6 +51,11 @@ class MessageRequest(BaseModel):
 
 class URLRequest(BaseModel):
     url: str = Field(min_length=1, max_length=2048)
+    consent: bool = False
+
+
+class HostRequest(BaseModel):
+    target: str = Field(min_length=1, max_length=2048)
     consent: bool = False
 
 
@@ -85,6 +91,33 @@ def api_check_url(request: URLRequest):
         )
 
     return to_url_case_report(result, request.url.strip())
+
+
+@app.post("/api/check-host")
+def api_check_host(request: HostRequest):
+    result = analyze_host(request.target, request.consent)
+
+    if result is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Masukkan alamat IP atau nama domain yang valid."
+        )
+
+    return {
+        "verdict": result["verdict"],
+        "summary": result["summary"],
+        "target": result["target"],
+        "findings": result["findings"],
+        "checks": [
+            {"id": c.id, "label": c.label, "required": c.required, "status": c.status}
+            for c in result["checks"]
+        ],
+        "evidence": [
+            {"id": e.id, "checkId": e.check_id, "signal": e.signal,
+             "finding": e.finding, "limitations": e.limitations}
+            for e in result["evidence"]
+        ],
+    }
 
 
 @app.post("/api/check-file")
