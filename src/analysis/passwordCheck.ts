@@ -17,6 +17,7 @@ export type PasswordResult =
   | { status: 'not_found' }
 
 export async function sha1Hex(text: string): Promise<string> {
+  if (!crypto.subtle) throw new Error('Buka CekDulu lewat HTTPS atau localhost untuk memeriksa password.')
   const bytes = new TextEncoder().encode(text)
   const digest = await crypto.subtle.digest('SHA-1', bytes)
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0'))
@@ -30,11 +31,21 @@ export function splitHash(hash: string): { prefix: string; suffix: string } {
 
 // Balasan HIBP berupa baris "SUFFIX:JUMLAH". Cari baris yang suffix-nya sama.
 export function countInRange(body: string, suffix: string): number {
+  let matched = 0
+  let records = 0
   for (const line of body.split('\n')) {
-    const [candidate, count] = line.trim().split(':')
-    if (candidate === suffix) return Number(count) || 0
+    const value = line.trim()
+    if (!value) continue
+    const row = /^([0-9A-F]{35}):(\d+)$/.exec(value)
+    const count = Number(row?.[2])
+    if (!row || !Number.isSafeInteger(count)) {
+      throw new Error('Daftar dari Have I Been Pwned tidak lengkap. Coba lagi dalam beberapa saat.')
+    }
+    records++
+    if (row[1] === suffix) matched = count
   }
-  return 0
+  if (!records) throw new Error('Have I Been Pwned belum mengembalikan daftar yang bisa diperiksa. Coba lagi.')
+  return matched
 }
 
 export async function checkPassword(
@@ -45,18 +56,25 @@ export async function checkPassword(
   if (!password) throw new Error('Password kosong.')
 
   const { prefix, suffix } = splitHash(await sha1Hex(password))
+  const deadline = AbortSignal.timeout(12_000)
+  const requestSignal = signal ? AbortSignal.any([signal, deadline]) : deadline
 
   let response: Response
   try {
-    response = await fetcher(HIBP_RANGE_URL + prefix, { signal })
+    response = await fetcher(HIBP_RANGE_URL + prefix, { signal: requestSignal, headers: { 'Add-Padding': 'true' } })
   } catch {
     if (signal?.aborted) throw new Error('Pemeriksaan dibatalkan.')
-    throw new Error('Tidak dapat menghubungi layanan Have I Been Pwned. Periksa koneksi internet lalu coba lagi.')
+    throw new Error(deadline.aborted
+      ? 'Have I Been Pwned terlalu lama merespons. Coba lagi.'
+      : 'Tidak dapat menghubungi Have I Been Pwned. Periksa koneksi internet lalu coba lagi.')
   }
   if (!response.ok) {
     throw new Error('Layanan Have I Been Pwned sedang bermasalah. Coba lagi nanti.')
   }
 
-  const count = countInRange(await response.text(), suffix)
+  const body = await response.text().catch(() => {
+    throw new Error('Daftar Have I Been Pwned belum terunduh lengkap. Coba lagi.')
+  })
+  const count = countInRange(body, suffix)
   return count > 0 ? { status: 'found', count } : { status: 'not_found' }
 }

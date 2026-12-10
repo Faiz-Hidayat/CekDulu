@@ -15,8 +15,10 @@ from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
 from cekdulu.models import COMPLETED, NOT_CHECKED, NO_FLAG, UNKNOWN, WARNING, Check, Evidence
-from cekdulu.pipeline import MAX_LINKS, check_message
+from cekdulu.pipeline import check_message
 from cekdulu.policy import decide_verdict, summarize
+from cekdulu.progress import progress
+from cekdulu.privacy import safe_filename
 
 MAX_EMAIL_BYTES = 10 * 1024 * 1024
 MAX_TEXT = 5000          # sama dengan batas cek pesan
@@ -109,11 +111,6 @@ def _host(url):
         return ""
 
 
-def _safe_name(name):
-    name = name.replace("\\", "/").rsplit("/", 1)[-1]
-    return "".join(char for char in name if char.isprintable()).strip()[:120] or "lampiran-tanpa-nama"
-
-
 def _decode(part):
     try:
         content = part.get_content()
@@ -123,15 +120,9 @@ def _decode(part):
 
 
 def _body(message):
-    plain = html = None
-    for part in message.walk():
-        if part.is_multipart() or part.get_content_disposition() == "attachment":
-            continue
-        if part.get_content_type() == "text/plain" and plain is None:
-            plain = _decode(part)
-        elif part.get_content_type() == "text/html" and html is None:
-            html = _decode(part)
-    return plain, html
+    plain = message.get_body(preferencelist=("plain",))
+    html = message.get_body(preferencelist=("html",))
+    return _decode(plain) if plain is not None else None, _decode(html) if html is not None else None
 
 
 def _attachments(message):
@@ -143,15 +134,16 @@ def _attachments(message):
         if part.get_content_disposition() != "attachment" and not filename:
             continue
         if len(items) >= MAX_ATTACHMENTS:
-            break
+            return items, True
         payload = part.get_payload(decode=True) or b""
         items.append({
-            "name": _safe_name(filename or ""),
+            "name": safe_filename(filename or "", "lampiran-tanpa-nama"),
+            "extension": _extension(filename or ""),
             "type": part.get_content_type(),
             "size": len(payload),
             "sha256": hashlib.sha256(payload).hexdigest(),
         })
-    return items
+    return items, False
 
 
 def _extension(name):
@@ -204,6 +196,7 @@ def _link_mismatches(anchors):
 def check_email(data: bytes, consent: bool = False) -> dict:
     if len(data) > MAX_EMAIL_BYTES:
         raise EmailError("Ukuran email maksimal 10 MB.")
+    progress("Membaca isi, header, dan lampiran email")
     try:
         message = BytesParser(policy=policy.default).parsebytes(data)
         has_sender = bool(str(message.get("From", "")).strip())
@@ -223,11 +216,17 @@ def check_email(data: bytes, consent: bool = False) -> dict:
     subject = " ".join(str(message.get("Subject", "")).split())[:200]
 
     # Tautan di HTML sering tersembunyi di balik teks; ikutkan agar tetap diperiksa.
-    hrefs = [href for _, href in anchors if href.lower().startswith(("http://", "https://")) and href not in body]
-    analysis = "\n".join(part for part in [subject, *list(dict.fromkeys(hrefs))[:MAX_LINKS], body[:MAX_TEXT]] if part)
-    report = check_message(analysis or "(email tanpa isi teks)", consent)
+    hrefs = [href for _, href in anchors if href.lower().startswith(("http://", "https://"))]
+    analysis = "\n".join(part for part in (subject, body[:MAX_TEXT]) if part)
+    report = check_message(analysis or "(email tanpa isi teks)", consent, extra_links=hrefs)
 
     checks, evidence = [], []
+    if len(body) > MAX_TEXT or len(html or "") > MAX_HTML:
+        limited = Check("check-email-body-limit", "Cakupan teks email", True, NOT_CHECKED,
+                        artifact_id=EMAIL_ID, source=SOURCE, method="static",
+                        reason="Sebagian isi email melebihi batas pemrosesan.")
+        checks.append(limited)
+        evidence.append(Evidence("email-body-limit", limited.id, UNKNOWN, limited.reason))
 
     from_name, from_address, reply_to, findings = _header_findings(message)
     header = Check("check-email-headers", "Header pengirim", True, COMPLETED,
@@ -247,20 +246,20 @@ def check_email(data: bytes, consent: bool = False) -> dict:
     checks.append(header)
 
     auth = _auth_results(message)
-    verified = Check("check-email-auth", "Verifikasi pengirim (SPF/DKIM/DMARC)", False,
-                     COMPLETED if auth else NOT_CHECKED, artifact_id=EMAIL_ID, source="Catatan server penerima", method="static",
+    verified = Check("check-email-auth", "Catatan SPF, DKIM, dan DMARC", False,
+                     COMPLETED if auth else NOT_CHECKED, artifact_id=EMAIL_ID, source="Header email impor", method="static",
                      reason="" if auth else "File ini tidak memuat catatan Authentication-Results.")
     if auth:
         listed = ", ".join(f"{method.upper()} {value}" for method, value in auth.items())
         if auth.get("dmarc") == "fail" or (auth.get("spf") == "fail" and auth.get("dkim") != "pass"):
-            signal, finding = WARNING, f"Server penerima mencatat email ini gagal verifikasi ({listed}). Pengirimnya kemungkinan dipalsukan."
+            signal, finding = WARNING, f"Header impor memuat kegagalan autentikasi ({listed}). Verifikasi pengirim melalui kanal resmi."
         elif auth.get("dmarc") == "pass":
-            signal, finding = NO_FLAG, f"Server penerima mencatat domain pengirim lolos verifikasi ({listed})."
+            signal, finding = UNKNOWN, f"Header impor mencatat hasil lolos ({listed}). Keaslian catatan ini belum diverifikasi."
         else:
             signal, finding = UNKNOWN, f"Hasil verifikasi pengirim belum meyakinkan ({listed})."
         evidence.append(Evidence("email-auth", verified.id, signal, finding, limitations=[
-            "Lolos verifikasi hanya berarti email benar dari domain itu; domainnya sendiri bisa milik penipu.",
-            "Dibaca dari header Authentication-Results teratas.",
+            "Catatan Authentication-Results berasal dari berkas dan dapat dipalsukan.",
+            "Autentikasi domain tidak menilai isi pesan.",
         ]))
     else:
         evidence.append(Evidence("email-auth", verified.id, UNKNOWN, "Tidak ada catatan verifikasi pengirim di file ini.",
@@ -283,12 +282,15 @@ def check_email(data: bytes, consent: bool = False) -> dict:
                                      limitations=["Hanya tautan yang teksnya berupa alamat web yang bisa dibandingkan."]))
         checks.append(link_text)
 
-    attachments = _attachments(message)
+    attachments, truncated = _attachments(message)
     if attachments:
         attached = Check("check-email-attachments", "Lampiran email", True, COMPLETED,
                          artifact_id=EMAIL_ID, source=SOURCE, method="static")
+        if truncated:
+            attached.coverage = "no_data"
+            attached.reason = f"Hanya {MAX_ATTACHMENTS} lampiran pertama yang diperiksa."
         listing = " · ".join(f"{item['name']} ({item['type']}, {item['size']} byte, SHA-256 {item['sha256']})" for item in attachments)
-        risky = [item["name"] for item in attachments if _extension(item["name"]) in RISKY_ATTACHMENTS]
+        risky = [item["name"] for item in attachments if item["extension"] in RISKY_ATTACHMENTS]
         limits = ["Lampiran tidak dibuka; jenis dikenali dari nama file."]
         if risky:
             evidence.append(Evidence("email-attachments", attached.id, WARNING,

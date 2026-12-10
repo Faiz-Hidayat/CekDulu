@@ -5,12 +5,19 @@ from unittest.mock import Mock
 import pytest
 import requests
 from fastapi import HTTPException, UploadFile
+from PIL import Image
 from starlette.datastructures import Headers
 
 from api import api_check_image
 
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"fixture"
+def make_image(format):
+    content = BytesIO()
+    Image.new("RGB", (24, 24), "white").save(content, format=format)
+    return content.getvalue()
+
+
+PNG = make_image("PNG")
 
 
 def upload(data=PNG, content_type="image/png"):
@@ -57,6 +64,7 @@ def check_result(report, check_id):
     (PNG, "image/png", False, 403),
     (PNG, "text/plain", True, 422),
     (b"not an image", "image/png", True, 422),
+    (b"\x89PNG\r\n\x1a\n", "image/png", True, 422),
     (PNG, "image/jpeg", True, 422),
     (b"", "image/png", True, 422),
     (PNG + b"x" * (5 * 1024 * 1024), "image/png", True, 413),
@@ -72,8 +80,8 @@ def test_rejection_never_calls_provider(provider, data, mime, consent, status):
 
 @pytest.mark.parametrize(("data", "mime", "provider_filename"), [
     (PNG, "image/png", "gambar.png"),
-    (b"\xff\xd8\xff\xe0fixture", "image/jpeg", "gambar.jpg"),
-    (b"RIFF\x0b\x00\x00\x00WEBPfixture", "image/webp", "gambar.webp"),
+    (make_image("JPEG"), "image/jpeg", "gambar.jpg"),
+    (make_image("WEBP"), "image/webp", "gambar.webp"),
 ])
 def test_swagger_score_response_still_available(provider, data, mime, provider_filename):
     assert api_check_image(upload(data, mime), consent=True) == {

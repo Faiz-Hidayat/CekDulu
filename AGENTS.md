@@ -10,7 +10,7 @@ CekDulu adalah proyek kelompok DDP1 untuk membantu pengguna Indonesia menilai pe
 
 ## Gerbang desain
 
-Fase saat ini hanya inisialisasi dan discovery desain. Tunggu referensi pengguna, lalu ajukan dua arah desain dan rekomendasi stack. Mulai prototipe lokal dengan fixture sintetis setelah desain, stack, dan pengerjaan prototipe disetujui. Mulai implementasi P0 setelah prototipe disetujui, desain dibekukan, dan pengguna mengizinkan tahap berikutnya. Panggilan live memerlukan persetujuan tersendiri.
+Desain dan prototipe sudah dibekukan. Gunakan [PLANS.md](PLANS.md) untuk status terbaru dan [DESIGN.md](DESIGN.md) sebagai acuan antarmuka. Panggilan live ke penyedia memerlukan persetujuan tersendiri. Gunakan fixture sintetis untuk regresi backend dan browser.
 
 ## Arsitektur dan hasil analisis
 

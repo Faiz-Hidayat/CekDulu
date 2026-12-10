@@ -28,7 +28,11 @@ def decide_verdict(checks: list[Check], evidence: list[Evidence]) -> str:
     if WARNING in signals:
         return SUSPICIOUS
 
-    required_done = all(check.status == COMPLETED for check in checks if check.required)
+    required = [check for check in checks if check.required]
+    required_done = required and all(
+        check.status == COMPLETED and check.evidence_coverage() == "covered"
+        for check in required
+    )
     if required_done:
         return NOT_FLAGGED
     return INCONCLUSIVE
@@ -44,4 +48,4 @@ def summarize(verdict: str, evidence: list[Evidence]) -> str:
         return f"Ditemukan {len(flagged)} tanda mencurigakan. Verifikasi lewat kontak resmi sebelum bertindak."
     if verdict == NOT_FLAGGED:
         return "Pemeriksaan wajib selesai tanpa temuan. Ini bukan jaminan aman; tetap waspada."
-    return "Bukti belum cukup untuk menyimpulkan. Ada pemeriksaan wajib yang belum selesai."
+    return "Bukti belum cukup untuk menyimpulkan. Lihat pemeriksaan yang belum berjalan atau belum memberikan data."

@@ -25,7 +25,8 @@ def test_larangan_otp_dari_bank_tidak_dianggap_permintaan():
 
 
 def test_file_apk_terdeteksi():
-    assert "evidence-file-apk" in rule_ids("Undangan pernikahan kami: Undangan_Digital.apk")
+    assert "evidence-file-apk" in rule_ids("Buka aplikasi Undangan_Digital.apk untuk melihat undangan.")
+    assert "evidence-file-apk" not in rule_ids("Dokumentasi kelas menyebut Kalkulator.apk.")
 
 
 def test_lowongan_minta_deposit():

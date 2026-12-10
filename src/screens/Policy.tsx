@@ -1,8 +1,8 @@
-import { externalRecipients, POLICY_VERSION } from '../analysis/consent'
+import { externalRecipients, POLICY_DATE } from '../analysis/consent'
 import type { ExternalChoice } from '../analysis/consent'
 import { WorkspaceHeader } from '../components/Workspace'
 import { Checkbox } from '../components/primitives/Checkbox'
-import { Icon } from '../components/ui'
+import { Button, Icon } from '../components/ui'
 import './policy.css'
 
 interface PolicyProps {
@@ -28,7 +28,7 @@ export function TermsCheckbox({ id, choice, onChoose, onOpenPolicy }: PolicyProp
   )
 }
 
-export function Policy({ choice, onChoose }: PolicyProps) {
+export function Policy({ choice, onChoose, onBack }: PolicyProps & { onBack?: () => void }) {
   const status = choice === 'granted'
     ? 'Cek eksternal aktif. Data di tabel bawah dikirim otomatis saat Anda memulai pemeriksaan.'
     : choice === 'local'
@@ -40,7 +40,8 @@ export function Policy({ choice, onChoose }: PolicyProps) {
       <WorkspaceHeader
         stage="history"
         title="Ketentuan & Privasi"
-        description={`Berlaku sejak ${new Date(POLICY_VERSION).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}. Baca sebelum memakai cek eksternal.`}
+        action={onBack && <Button styleKind="quiet" icon="back" onClick={onBack}>Kembali ke pemeriksaan</Button>}
+        description={`Berlaku sejak ${new Date(POLICY_DATE).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}. Baca sebelum memakai cek eksternal.`}
       />
 
       <section className="panel policy-panel policy-status motion-in" aria-labelledby="policy-choice-heading">
@@ -66,7 +67,7 @@ export function Policy({ choice, onChoose }: PolicyProps) {
         <ul>
           <li>Isi pesan dan percakapan dibaca oleh backend CekDulu, <strong>tidak diteruskan</strong> ke pihak ketiga. Yang dikirim hanya tautan di dalamnya.</li>
           <li>Cek reputasi file dan gambar mengirim hash SHA-256. Gambar dikirim ke Sightengine jika Anda memilih cek keaslian dan mengaktifkan cek eksternal.</li>
-          <li>URL yang memuat token, kode OTP, atau sesi (mis. <code>?token=</code>, <code>?otp=</code>) <strong>tidak dikirim</strong> ke layanan mana pun.</li>
+          <li>Cek reputasi melewati URL dengan bagian yang berpotensi pribadi, termasuk kredensial, token, OTP, dan parameter yang tidak dikenali. Pastikan alamat bebas data pribadi sebelum mengizinkan pengirimannya.</li>
           <li>Alamat IP privat (mis. <code>192.168.x.x</code>) hanya dicek lokal.</li>
           <li>Password di halaman Cek password tidak pernah meninggalkan browser.</li>
         </ul>
@@ -93,7 +94,7 @@ export function Policy({ choice, onChoose }: PolicyProps) {
       <section className="panel policy-panel motion-in" aria-labelledby="policy-storage">
         <h2 id="policy-storage">4. Penyimpanan dan hak Anda</h2>
         <ul>
-          <li>Riwayat pemeriksaan hanya ada di tab ini dan hilang saat halaman dimuat ulang.</li>
+          <li>Riwayat pemeriksaan hanya ada di tab ini dan hilang saat halaman dimuat ulang. Untuk pemeriksaan live, riwayat menampilkan ringkasan dan cakupan dengan detail bahan disamarkan.</li>
           <li>Log server hanya berisi metadata yang sudah disaring, tanpa isi pesan atau file.</li>
           <li>Kunci API layanan disimpan di server, tidak pernah dikirim ke browser.</li>
           <li>Anda bisa mencabut persetujuan kapan pun dengan menghapus centang persetujuan. Data yang sudah terkirim ke pihak ketiga mengikuti kebijakan mereka.</li>

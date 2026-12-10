@@ -70,7 +70,7 @@ def test_email_wajar_tidak_ditandai():
                 auth="mx.kampus.example; spf=pass; dkim=pass; dmarc=pass")
     result = check_email(raw)
     assert by_id(result, "email-header")[0].signal == NO_FLAG
-    assert by_id(result, "email-auth")[0].signal == NO_FLAG
+    assert by_id(result, "email-auth")[0].signal == UNKNOWN
     assert result["report"].verdict == "NOT_FLAGGED"
 
 
@@ -111,5 +111,16 @@ def test_laporan_email_menyusun_asal_bukti():
     attachment = next(a for a in data["artifacts"] if a["id"] == "live-attachment-1")
     assert attachment["displayValue"] == "tagihan.pdf.exe" and len(attachment["sha256"]) == 64
     header = next(e for e in data["evidence"] if e["id"] == "email-header-1")
-    assert header["rawResult"].startswith("Dari: Bank Contoh Customer Service <bankcontoh.cs@gmail.com>")
+    assert header["rawResult"].startswith("Dari: Bank Contoh Customer Service <•••@gmail.com>")
+    assert "bankcontoh.cs" not in header["rawResult"]
     assert data["verdict"] == "SUSPICIOUS"
+
+
+def test_batas_tautan_html_muncul_di_laporan():
+    raw = build("Panitia <panitia@kelas.example>", html="".join(
+        f'<a href="https://kelas.example/topik/{number}">Materi</a>' for number in range(6)
+    ))
+    report = check_email(raw)["report"]
+    assert len(report.link_results) == 5
+    assert any(check.id == "check-url-skipped" for check in report.checks)
+    assert report.verdict == "INCONCLUSIVE"

@@ -7,7 +7,10 @@ tidak bisa membacanya.
 
 import uuid
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+
+from cekdulu.links import display_link
+from cekdulu.privacy import safe_filename as clean_filename, safe_text
 
 from cekdulu.models import (
     COMPLETED, FAILED, INCONCLUSIVE, NOT_CHECKED, NOT_FLAGGED, RATE_LIMITED, STRONG_FLAG, SUSPICIOUS, UNSAFE, WARNING,
@@ -34,24 +37,34 @@ def check_entry(check: Check, attempt_id: str) -> dict:
         "method": check.method or "static",
         "required": check.required,
         "status": None,
-        "coverage": "not_checked",
+        "coverage": check.evidence_coverage(),
     }
     if check.status == COMPLETED:
-        entry.update(status="completed", coverage="covered", attemptId=attempt_id)
+        entry.update(status="completed", attemptId=attempt_id)
     elif check.status == FAILED:
-        entry.update(status="failed", coverage="unavailable", attemptId=attempt_id)
+        entry.update(status="failed", attemptId=attempt_id)
     elif check.status == RATE_LIMITED:
-        entry.update(status="rate_limited", coverage="unavailable", attemptId=attempt_id)
-    if check.reason and check.status != COMPLETED:
-        entry["reason"] = check.reason
+        entry.update(status="rate_limited", attemptId=attempt_id)
+    if check.reason:
+        entry["reason"] = safe_text(check.reason)
+    if check.method == "lookup" and check.status in (FAILED, RATE_LIMITED):
+        entry["retryable"] = True
+        if check.retry_at:
+            entry["retryAt"] = check.retry_at
+        elif check.status == RATE_LIMITED:
+            entry["retryAt"] = (datetime.now(timezone.utc) + timedelta(minutes=1)).isoformat()
     return entry
 
 
 def safe_filename(name: str) -> str:
-    """Nama file untuk ditampilkan: tanpa folder dan karakter kontrol, maks. 120 karakter."""
-    name = name.replace("\\", "/").rsplit("/", 1)[-1]
-    name = "".join(char for char in name if char.isprintable()).strip()
-    return name[:120] or "Gambar"
+    return clean_filename(name, "Gambar")
+
+
+def case_status(checks):
+    return "partial" if any(
+        check.status in (FAILED, RATE_LIMITED) or (check.required and check.status != COMPLETED)
+        for check in checks
+    ) else "completed"
 
 
 def to_case_report(report: Report, text: str, source: str = "paste", source_name: str = "") -> dict:
@@ -64,7 +77,7 @@ def to_case_report(report: Report, text: str, source: str = "paste", source_name
         "id": message_id,
         "kind": "message",
         "label": "Teks dari tangkapan layar" if from_screenshot else "Pesan yang ditempel",
-        "displayValue": text,
+        "displayValue": safe_text(text),
         "extractionStatus": "confirmed" if from_screenshot else "not_needed",
         "verdict": report.verdict,
     }]
@@ -86,7 +99,7 @@ def to_case_report(report: Report, text: str, source: str = "paste", source_name
             "kind": "url",
             "label": f"Tautan {number}",
             "parentId": message_id,
-            "displayValue": link.display,
+            "displayValue": display_link(link.display),
             "extractionStatus": "not_needed",
             "verdict": link.verdict,
         })
@@ -124,24 +137,23 @@ def to_case_report(report: Report, text: str, source: str = "paste", source_name
             "checkId": item.check_id,
             "attemptId": attempt_id,
             "signal": item.signal,
-            "finding": item.finding,
+            "finding": safe_text(item.finding),
             "retrievedAt": now,
             "limitations": item.limitations,
         }
         if item.quote:
-            entry["rawResult"] = f"Kutipan: “{item.quote}”"
+            entry["rawResult"] = f"Kutipan: “{safe_text(item.quote)}”"
         if item.raw:
-            entry["rawResult"] = item.raw
+            entry["rawResult"] = safe_text(item.raw)
         evidence.append(entry)
 
     flagged_ids = [item.id for item in report.evidence if item.signal in (STRONG_FLAG, WARNING)]
-    all_required_done = all(check.status == COMPLETED for check in report.checks if check.required)
 
     return {
         "id": str(uuid.uuid4()),
         "createdAt": now,
         "mode": "live",
-        "status": "completed" if all_required_done else "partial",
+        "status": case_status(report.checks),
         "verdict": report.verdict,
         "summary": report.summary,
         "artifacts": artifacts,
@@ -161,7 +173,7 @@ def to_email_case_report(result: dict, filename: str) -> dict:
         "id": "live-email",
         "kind": "file",
         "label": "Email (.eml)",
-        "displayValue": f"{subject} · dari {result['from']}" if subject else safe_filename(filename),
+        "displayValue": safe_text(f"{subject} · dari {result['from']}") if subject else clean_filename(filename),
         "extractionStatus": "not_needed",
         "verdict": report.verdict,
     }
@@ -170,7 +182,7 @@ def to_email_case_report(result: dict, filename: str) -> dict:
         "kind": "file",
         "label": f"Lampiran {number}",
         "parentId": "live-email",
-        "displayValue": item["name"],
+        "displayValue": clean_filename(item["name"]),
         "extractionStatus": "not_needed",
         "sha256": item["sha256"],
     } for number, item in enumerate(result["attachments"], start=1)]
@@ -203,13 +215,12 @@ def to_host_case_report(result) -> dict:
         "checkId": item.check_id,
         "attemptId": attempt_id,
         "signal": item.signal,
-        "finding": item.finding,
+        "finding": safe_text(item.finding),
         "retrievedAt": now,
         "limitations": item.limitations,
     } for item in result["evidence"]]
 
     flagged_ids = [item.id for item in result["evidence"] if item.signal in (STRONG_FLAG, WARNING)]
-    all_required_done = all(check.status == COMPLETED for check in result["checks"] if check.required)
 
     actions = {
         SUSPICIOUS: "Jangan memasukkan data atau mentransfer uang sebelum memverifikasi pemilik situs lewat kanal resmi.",
@@ -222,7 +233,7 @@ def to_host_case_report(result) -> dict:
         "id": str(uuid.uuid4()),
         "createdAt": now,
         "mode": "live",
-        "status": "completed" if all_required_done else "partial",
+        "status": case_status(result["checks"]),
         "verdict": verdict,
         "summary": result["summary"],
         "artifacts": [{
@@ -249,7 +260,7 @@ def to_url_case_report(result, url):
         "id": artifact_id,
         "kind": "url",
         "label": "URL yang diperiksa",
-        "displayValue": url,
+        "displayValue": display_link(url),
         "extractionStatus": "not_needed",
         "verdict": verdict
     }]
@@ -274,7 +285,7 @@ def to_url_case_report(result, url):
             "checkId": item.check_id,
             "attemptId": attempt_id,
             "signal": item.signal,
-            "finding": item.finding,
+            "finding": safe_text(item.finding),
             "retrievedAt": now,
             "limitations": item.limitations
         })
@@ -284,11 +295,6 @@ def to_url_case_report(result, url):
         if item.signal in (STRONG_FLAG, WARNING)
     ]
 
-    all_required_done = all(
-        check.status == COMPLETED
-        for check in result["checks"]
-        if check.required
-    )
 
     summaries = {
         UNSAFE: "Ditemukan indikasi kuat bahwa URL berbahaya.",
@@ -308,7 +314,7 @@ def to_url_case_report(result, url):
         "id": str(uuid.uuid4()),
         "createdAt": now,
         "mode": "live",
-        "status": "completed" if all_required_done else "partial",
+        "status": case_status(result["checks"]),
         "verdict": verdict,
         "summary": summaries[verdict],
         "artifacts": artifacts,
@@ -374,7 +380,7 @@ def to_image_case_report(security, result, filename, size, image_format, hash_co
             "verdict": None,
             "summary": "",
             "artifacts": [{
-                "id": "live-image", "displayValue": filename, "extractionStatus": "not_needed",
+                "id": "live-image", "displayValue": clean_filename(filename), "extractionStatus": "not_needed",
             }],
             "checks": [],
             "evidence": [],
@@ -457,6 +463,9 @@ def to_image_case_report(security, result, filename, size, image_format, hash_co
         check.update(status="completed", coverage="covered", attemptId=attempt_id)
     elif scores or generators:
         check.update(status="partial", coverage="covered", attemptId=attempt_id, reason="Sebagian skor tidak tersedia.")
+    elif result["status"] == "rate_limited":
+        check.update(status="rate_limited", coverage="unavailable", attemptId=attempt_id,
+                     reason=result["reason"], retryAt=result["retry_at"])
     else:
         check.update(
             status="failed", coverage="unavailable", attemptId=attempt_id,
@@ -481,7 +490,7 @@ def to_file_case_report(result, filename, size, *, artifact_id="live-file"):
     "id": artifact_id,
     "kind": "file",
     "label": "File yang diperiksa",
-    "displayValue": filename,
+    "displayValue": clean_filename(filename),
     "extractionStatus": "not_needed",
     "sha256": result["sha256"],
     "verdict": verdict
@@ -498,10 +507,6 @@ def to_file_case_report(result, filename, size, *, artifact_id="live-file"):
             method=check.method or ("lookup" if is_reputation else "static"),
             reason=check.reason or (reputation.get("reason", "") if is_reputation else ""),
         ), attempt_id)
-        if is_reputation and check.status == NOT_CHECKED:
-            entry["coverage"] = reputation.get(
-                "coverage", "no_data" if reputation["status"] == "completed" else "not_checked",
-            )
         checks.append(entry)
 
     evidence = [{
@@ -526,12 +531,12 @@ def to_file_case_report(result, filename, size, *, artifact_id="live-file"):
             "checkId": item.check_id,
             "attemptId": attempt_id,
             "signal": item.signal,
-            "finding": item.finding,
+            "finding": safe_text(item.finding),
             "retrievedAt": now,
             "limitations": item.limitations,
         }
         if item.raw:
-            entry["rawResult"] = item.raw
+            entry["rawResult"] = safe_text(item.raw)
         if item.check_id == "check-file-reputation":
             entry["limitations"] = [
                 *item.limitations,
@@ -542,6 +547,8 @@ def to_file_case_report(result, filename, size, *, artifact_id="live-file"):
                     f"Berbahaya {reputation['malicious']} · Mencurigakan {reputation['suspicious']} · "
                     f"Tidak berbahaya {reputation['harmless']} · Tidak terdeteksi {reputation['undetected']}"
                 )
+                if reputation.get("analyzed_at"):
+                    entry["analyzedAt"] = reputation["analyzed_at"]
         evidence.append(entry)
 
     flagged_ids = [
@@ -549,11 +556,6 @@ def to_file_case_report(result, filename, size, *, artifact_id="live-file"):
         if item.signal in (STRONG_FLAG, WARNING)
     ]
 
-    all_required_done = all(
-        check.status == COMPLETED
-        for check in result["checks"]
-        if check.required
-    )
 
     summaries = {
         UNSAFE: "Ditemukan indikasi kuat bahwa file berbahaya.",
@@ -573,7 +575,7 @@ def to_file_case_report(result, filename, size, *, artifact_id="live-file"):
         "id": str(uuid.uuid4()),
         "createdAt": now,
         "mode": "live",
-        "status": "completed" if all_required_done else "partial",
+        "status": case_status(result["checks"]),
         "verdict": verdict,
         "summary": summaries[verdict],
         "artifacts": artifacts,
@@ -594,16 +596,16 @@ def to_qr_case_report(result, filename):
     qr_artifact = {
         "id": "live-qr",
         "kind": "qr",
-        "label": "QR Code yang diperiksa",
-        "displayValue": filename,
-        "extractionStatus": "needs_confirmation",
+        "label": "Kode QR yang diperiksa",
+        "displayValue": clean_filename(filename),
+        "extractionStatus": "confirmed" if result.get("confirmed") else "needs_confirmation",
         "verdict": verdict
     }
 
     qr_check = {
         "id": "check-qr-decode",
         "artifactId": "live-qr",
-        "label": "Pembacaan QR Code",
+        "label": "Pembacaan kode QR",
         "source": SOURCE,
         "method": "static",
         "required": True,
@@ -617,11 +619,11 @@ def to_qr_case_report(result, filename):
         "checkId": "check-qr-decode",
         "attemptId": attempt_id,
         "signal": "unknown",
-        "finding": "QR Code berhasil dibaca.",
-        "rawResult": result["qr_content"],
+        "finding": "Kode QR berhasil dibaca.",
+        "rawResult": safe_text(result["qr_content"]),
         "retrievedAt": now,
         "limitations": [
-            "Pembacaan QR Code tidak menjamin keamanan isinya."
+            "Pembacaan kode QR tidak menjamin keamanan isinya."
         ]
     }
 
@@ -630,6 +632,8 @@ def to_qr_case_report(result, filename):
             result, result["qr_content"]
         )
 
+        report["artifacts"][0]["parentId"] = qr_artifact["id"]
+        report["artifacts"][0]["extractionStatus"] = qr_artifact["extractionStatus"]
         report["artifacts"].insert(0, qr_artifact)
         report["checks"].insert(0, qr_check)
         report["evidence"].insert(0, qr_evidence)
@@ -642,12 +646,12 @@ def to_qr_case_report(result, filename):
         "mode": "live",
         "status": "completed",
         "verdict": verdict,
-        "summary": "QR Code berhasil dibaca, tetapi keamanan isinya belum dapat disimpulkan.",
+        "summary": "Kode QR berhasil dibaca. Bukti keamanan isinya belum cukup untuk disimpulkan.",
         "artifacts": [qr_artifact],
         "checks": [qr_check],
         "evidence": [qr_evidence],
         "actions": [{
-            "text": "Periksa isi dan sumber QR Code sebelum menggunakannya.",
+            "text": "Periksa isi dan sumber kode QR sebelum menggunakannya.",
             "evidenceIds": []
         }]
     }

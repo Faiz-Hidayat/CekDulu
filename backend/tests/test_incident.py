@@ -56,6 +56,11 @@ def test_apk_memutus_internet_sebelum_menghapus():
     assert ids.index("offline") < ids.index("uninstall")
 
 
+def test_isolasi_perangkat_didahulukan_pada_insiden_campuran():
+    ids = step_ids(incident_plan(["transfer", "apk"]))
+    assert ids.index("offline") < ids.index("bank")
+
+
 def test_semua_langkah_dan_rujukan_terdefinisi():
     for label, steps in SCENARIOS.values():
         assert label and steps

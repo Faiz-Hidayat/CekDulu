@@ -2,6 +2,9 @@ import os
 import re
 import requests
 
+from cekdulu.progress import progress, timeout_for
+from cekdulu.reputation import rate_limit
+
 
 def _score(value):
     if type(value) in (int, float) and 0 <= value <= 1:
@@ -22,6 +25,7 @@ def check_image(image_bytes, filename, consent=False):
                 "reason": "API Sightengine belum tersedia."}
 
     failure = {"status": "failed", "reason": "Pemeriksaan Sightengine gagal."}
+    progress("Meminta penilaian keaslian dari Sightengine", "check-image-authenticity")
     try:
         response = requests.post(
             "https://api.sightengine.com/1.0/check.json",
@@ -31,13 +35,15 @@ def check_image(image_bytes, filename, consent=False):
                 "api_secret": api_secret
             },
             files={"media": (filename, image_bytes)},
-            timeout=30,
+            timeout=timeout_for(20),
             allow_redirects=False,
         )
 
         if response.status_code in (401, 403):
             return {"status": "failed",
                     "reason": "Kunci API Sightengine ditolak. Periksa SIGHTENGINE_API_USER dan SIGHTENGINE_API_SECRET di backend/.env."}
+        if response.status_code == 429:
+            return rate_limit(response, "Sightengine")
         response.raise_for_status()
         if response.status_code != 200:
             return failure

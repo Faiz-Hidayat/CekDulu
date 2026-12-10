@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
-import type { AnalysisPlan, Artifact, CaseReport, ImageScope } from '../analysis/model'
+import type { AnalysisPlan, AnalysisStatus, Artifact, CaseReport, ImageScope } from '../analysis/model'
 import reviewDossier from '../assets/review-dossier.webp'
 import { artifactFamily, artifactIcon, Button, Icon, InlineNotice, StatusBadge } from '../components/ui'
 import { Checkbox } from '../components/primitives/Checkbox'
@@ -137,6 +137,11 @@ export function Analyzer({ review, adding, onUpdate, onBack, onRun, error, previ
 
           {plan.confirmation && (
             <div className="confirmation">
+              {plan.confirmation.preview && <div className="row-content">
+                <strong>Isi kode QR</strong>
+                <p className="small muted">{plan.confirmation.preview}</p>
+                <p className="small muted">Periksa isinya sebelum mengonfirmasi.</p>
+              </div>}
               {expected !== undefined && (
                 <>
                   <label className="field-label" htmlFor="extracted-text">Teks hasil ekstraksi simulasi</label>
@@ -193,6 +198,7 @@ export function Analyzer({ review, adding, onUpdate, onBack, onRun, error, previ
           </ul>
         </section>
 
+        {plan.notice && <div className="workspace-wide"><InlineNotice>{plan.notice}</InlineNotice></div>}
         {externalChecks.length > 0 && (
           <section className="panel screen-panel external-panel workspace-wide motion-in"
             data-state={!live ? 'demo' : externalAllowed ? 'on' : 'off'} aria-labelledby="external-heading">
@@ -211,9 +217,12 @@ export function Analyzer({ review, adding, onUpdate, onBack, onRun, error, previ
                   : 'Hanya cek lokal yang dijalankan, jadi hasil bisa belum dapat disimpulkan.'}
               </p>
               {live && externalAllowed && (
-                <ul className="recipient-list" aria-label="Layanan yang dipakai">
+                <>
+                  <p className="small muted">{[...new Set(externalChecks.map((check) => check.external?.data))].join(' · ')}</p>
+                  <ul className="recipient-list" aria-label="Layanan yang dipakai">
                   {recipients.map((name) => <li key={name}>{name}</li>)}
-                </ul>
+                  </ul>
+                </>
               )}
             </div>
             <button type="button" className="link-button external-link" onClick={onOpenPolicy}>
@@ -263,10 +272,14 @@ export function CheckList({ report }: { report: CaseReport }) {
 
 export function Progress({
   report,
+  stage,
+  checked,
   plannedChecks,
   onCancel,
 }: {
   report?: CaseReport
+  stage?: string
+  checked?: Record<string, AnalysisStatus | null>
   plannedChecks?: ReviewState['plan']['checks']
   onCancel: () => void
 }) {
@@ -298,11 +311,11 @@ export function Progress({
           </div>
 
           <div className="scan-progress">
-            <div className="scan-progress-info">
+            <div className="scan-progress-info" role="status">
               <span>
                 {total > 0
                   ? `${processed} dari ${total} cek diproses`
-                  : 'Sedang memproses pemeriksaan...'}
+                  : stage ?? 'Menyiapkan pemeriksaan…'}
               </span>
               {total > 0 && processed > 0 && (
                 <strong>{percentage}%</strong>
@@ -325,8 +338,10 @@ export function Progress({
                   <div className="row-content">
                     <strong>{check.label}</strong>
                     <span className="small muted">{check.source}</span>
-                    <span className="small muted">Menunggu hasil</span>
                   </div>
+                {checked && check.id in checked
+                  ? <StatusBadge status={checked[check.id]} />
+                  : <span className="small muted">Menunggu hasil</span>}
                 </li>
               ))}
             </ul>

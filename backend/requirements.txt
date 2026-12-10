@@ -3,7 +3,8 @@ uvicorn
 pytest
 requests
 python-multipart
-opencv-python
+opencv-python-headless
+Pillow
 # OCR lokal untuk tangkapan layar (model ikut terpasang, tidak memanggil internet)
 rapidocr
 onnxruntime

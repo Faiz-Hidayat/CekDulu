@@ -1,5 +1,10 @@
 export type Verdict = 'UNSAFE' | 'SUSPICIOUS' | 'NOT_FLAGGED' | 'INCONCLUSIVE'
 export type AnalysisStatus = 'pending' | 'running' | 'completed' | 'partial' | 'failed' | 'unsupported' | 'rate_limited'
+export interface LiveStage {
+  label: string
+  checkId?: string
+  status?: AnalysisStatus | null
+}
 export type Coverage = 'covered' | 'no_data' | 'not_checked' | 'unavailable'
 export type ArtifactKind = 'message' | 'screenshot' | 'url' | 'qr' | 'file' | 'hash'
 export type Method = 'context' | 'extraction' | 'lookup' | 'static' | 'dynamic' | 'authenticity'
@@ -103,10 +108,12 @@ export interface AnalysisPlan {
   checks: CheckPlan[]
   externalConsent?: 'per-check'
   imageScope?: ImageScope
+  notice?: string
   confirmation?: {
     label: string
     initialText?: string
     exampleText?: string
+    preview?: string
   }
 }
 
@@ -159,9 +166,9 @@ export interface IncidentPlan {
 
 export interface AnalysisService {
   examples: readonly DemoExample[]
-  prepare(exampleId: string): Promise<AnalysisPlan>
-  run(request: AnalysisRequest, onUpdate: (report: CaseReport) => void, signal: AbortSignal): Promise<CaseReport>
-  retry(exampleId: string, report: CaseReport, onUpdate: (report: CaseReport) => void, signal: AbortSignal): Promise<CaseReport>
+  prepare(exampleId: string, signal?: AbortSignal): Promise<AnalysisPlan>
+  run(request: AnalysisRequest, onUpdate: (report: CaseReport) => void, signal: AbortSignal, onStage?: (stage: LiveStage) => void): Promise<CaseReport>
+  retry(exampleId: string, report: CaseReport, onUpdate: (report: CaseReport) => void, signal: AbortSignal, onStage?: (stage: LiveStage) => void, allowExternal?: boolean): Promise<CaseReport>
   nextExample(exampleId: string): string | undefined
 
   /** Opsional: buat kasus live dari teks bebas (source: asal teks, mis. hasil OCR tangkapan layar). */
@@ -176,4 +183,7 @@ export interface AnalysisService {
 
   /** Opsional: buat kasus live dari file yang di-upload. */
   createLiveFile?(file: File, tool?: LiveFileTool): DemoExample
+
+  /** Lepaskan masukan mentah setelah kasus selesai atau dibuang. */
+  release?(exampleId: string): void
 }

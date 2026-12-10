@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { exampleDraft, isEmailFilename, isImageFilename, matchExample, validateDraft, validationExamples } from './analysis/input'
 import type { Draft } from './analysis/input'
-import type { AnalysisService, CaseReport, DemoExample, Specialist } from './analysis/model'
-import { loadChoice, saveChoice } from './analysis/consent'
+import type { AnalysisService, AnalysisStatus, CaseReport, DemoExample, LiveStage, Specialist } from './analysis/model'
+import { loadChoice, saveChoice, STORAGE_KEY } from './analysis/consent'
 import type { ExternalChoice } from './analysis/consent'
 import { DemoBadge } from './components/ui'
 import { Analyzer, checksForReview, defaultReview, Progress } from './screens/Analyze'
@@ -15,19 +15,22 @@ import { Policy } from './screens/Policy'
 import { Incident } from './screens/Incident'
 import { Result } from './screens/Report'
 import type { SavedCase } from './screens/Report'
+import { historySnapshot } from './live/cases'
+
+type ReturnView =
+  | { name: 'analyzer'; review: ReviewState; previous?: SavedCase }
+  | { name: 'result'; record: SavedCase; preview?: File }
 
 type View =
   | { name: 'home' }
-  | { name: 'analyzer'; review: ReviewState; previous?: SavedCase }
-  | { name: 'progress'; report?: CaseReport; back: ReturnView }
-  | { name: 'result'; record: SavedCase; preview?: File }
+  | ReturnView
+  | { name: 'progress'; report?: CaseReport; stage?: string; checked?: Record<string, AnalysisStatus | null>; back: ReturnView }
   | { name: 'history' }
   | { name: 'password' }
-  | { name: 'policy' }
+  | { name: 'policy'; back?: ReturnView | { name: 'home' } | { name: 'password' } }
   | { name: 'incident' }
 
-type ReturnView = Extract<View, { name: 'analyzer' | 'result' }>
-type Run = (update: (snapshot: CaseReport) => void, signal: AbortSignal) => Promise<CaseReport>
+type Run = (update: (snapshot: CaseReport) => void, signal: AbortSignal, stage: (stage: LiveStage) => void) => Promise<CaseReport>
 type Feedback = { message: string; recovery?: 'examples' }
 
 export function App({ service }: { service: AnalysisService }) {
@@ -35,6 +38,7 @@ export function App({ service }: { service: AnalysisService }) {
   const [draft, setDraft] = useState<Draft>({ text: '' })
   const [activeTool, setActiveTool] = useState<Specialist>()
   const [cases, setCases] = useState<SavedCase[]>([])
+  const [appendTo, setAppendTo] = useState<SavedCase>()
   const [error, setError] = useState<Feedback>()
   const [busy, setBusy] = useState(false)
   const [announcement, setAnnouncement] = useState('')
@@ -44,6 +48,8 @@ export function App({ service }: { service: AnalysisService }) {
   const lastView = useRef<View['name']>('home')
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const currentJob = useRef<AbortController | null>(null)
+  const preparing = useRef<AbortController | null>(null)
+  const liveInput = useRef<string | undefined>(undefined)
   const preparation = useRef(0)
   const examples = [...service.examples, ...validationExamples]
 
@@ -54,8 +60,39 @@ export function App({ service }: { service: AnalysisService }) {
     mainRef.current?.querySelector('h1')?.focus({ preventScroll: true })
   }, [view.name])
 
+  useEffect(() => {
+    function synchronize(event: StorageEvent) {
+      if (event.key !== STORAGE_KEY && event.key !== null) return
+      const next = loadChoice()
+      setChoice(next)
+      if (next !== 'granted' && currentJob.current && !currentJob.current.signal.aborted) {
+        currentJob.current.abort()
+        setView((current) => current.name === 'progress' ? current.back : current)
+        setAnnouncement('Izin cek eksternal berubah. Pemeriksaan dihentikan.')
+      }
+    }
+    window.addEventListener('storage', synchronize)
+    return () => window.removeEventListener('storage', synchronize)
+  }, [])
+
+  function releaseInput() {
+    if (liveInput.current) service.release?.(liveInput.current)
+    liveInput.current = undefined
+  }
+
+  function startPreparation() {
+    preparing.current?.abort()
+    const controller = new AbortController()
+    preparing.current = controller
+    return { ticket: ++preparation.current, signal: controller.signal }
+  }
+
   function navigate(next: View) {
     currentJob.current?.abort()
+    preparing.current?.abort()
+    if (next.name !== 'analyzer' && !(next.name === 'policy' && next.back?.name === 'analyzer')) {
+      releaseInput()
+    }
     preparation.current++
     setBusy(false)
     setError(undefined)
@@ -69,7 +106,8 @@ export function App({ service }: { service: AnalysisService }) {
   }
 
   function openPolicy() {
-    navigate({ name: 'policy' })
+    const back = view.name === 'progress' ? view.back : view.name === 'policy' || view.name === 'history' || view.name === 'incident' ? undefined : view
+    navigate({ name: 'policy', back })
   }
 
   // OCR lokal: isi kolom teks dengan hasil baca gambar agar pengguna bisa memeriksa
@@ -77,11 +115,16 @@ export function App({ service }: { service: AnalysisService }) {
   async function extractFromImage() {
     const file = draft.file?.payload
     if (!file || !service.extractText) return
-    const ticket = ++preparation.current
+    const validation = validateDraft(draft)
+    if (validation) {
+      setError({ message: validation })
+      return
+    }
+    const { ticket, signal } = startPreparation()
     setBusy(true)
     setError(undefined)
     try {
-      const result = await service.extractText(file)
+      const result = await service.extractText(file, signal)
       if (ticket !== preparation.current) return
       if (result.status === 'completed' && result.text.trim()) {
         setDraft({ text: result.text, source: { kind: 'screenshot', name: file.name } })
@@ -100,6 +143,7 @@ export function App({ service }: { service: AnalysisService }) {
   }
 
   function newCase() {
+    setAppendTo(undefined)
     setDraft({ text: '' })
     setActiveTool(undefined)
     navigate({ name: 'home' })
@@ -107,6 +151,8 @@ export function App({ service }: { service: AnalysisService }) {
   }
 
   function changeDraft(next: Draft) {
+    preparing.current?.abort()
+    releaseInput()
     preparation.current++
     setBusy(false)
     setError(undefined)
@@ -123,13 +169,18 @@ export function App({ service }: { service: AnalysisService }) {
       return
     }
 
-    const ticket = ++preparation.current
+    if (busy) return
+    const { ticket, signal } = startPreparation()
     setBusy(true)
     setError(undefined)
     try {
       let example = await matchExample(draft, service.examples)
       if (ticket !== preparation.current) return
       // Pesan bebas yang bukan contoh demo: kirim ke backend Python kalau tersedia.
+      if (appendTo && example) {
+        setError({ message: 'Pilih bahan untuk pemeriksaan live. Contoh simulasi tersedia lewat Cek baru.' })
+        return
+      }
       if (!example && !draft.file && service.createLive) example = service.createLive(draft.text.trim(), draft.source)
       if (!example && draft.file?.payload && service.createLiveFile) {
         const image = isImageFilename(draft.file.payload.name)
@@ -153,16 +204,21 @@ export function App({ service }: { service: AnalysisService }) {
         setError({ message: 'Bahan ini belum punya hasil simulasi.', recovery: 'examples' })
         return
       }
-      const plan = await service.prepare(example.id)
-      if (ticket === preparation.current) navigate({ name: 'analyzer', review: defaultReview(plan) })
-    } catch {
-      if (ticket === preparation.current) setError({ message: 'Bahan belum dapat disiapkan.', recovery: 'examples' })
+      if (example.id.startsWith('live-')) liveInput.current = example.id
+      const plan = await service.prepare(example.id, signal)
+      if (ticket === preparation.current) navigate({ name: 'analyzer', review: defaultReview(plan), previous: appendTo })
+    } catch (failure) {
+      if (ticket === preparation.current) {
+        releaseInput()
+        setError({ message: failure instanceof Error ? failure.message : 'Bahan belum dapat disiapkan. Periksa masukan lalu coba lagi.' })
+      }
     } finally {
       if (ticket === preparation.current) setBusy(false)
     }
   }
 
   async function execute(example: DemoExample, back: ReturnView, run: Run) {
+    if (currentJob.current && !currentJob.current.signal.aborted) return
     currentJob.current?.abort()
     const job = new AbortController()
     const preview = back.name === 'result' ? back.preview :
@@ -173,43 +229,26 @@ export function App({ service }: { service: AnalysisService }) {
     try {
       const report = await run((snapshot) => {
         if (!job.signal.aborted) setView({ name: 'progress', report: snapshot, back })
-      }, job.signal)
+      }, job.signal, ({ label, checkId, status }) => {
+        if (!job.signal.aborted) setView((current) => current.name === 'progress' ? {
+          ...current, stage: label,
+          checked: checkId && status !== undefined ? { ...current.checked, [checkId]: status } : current.checked,
+        } : current)
+      })
       if (job.signal.aborted) return
       const record = { example, report }
-      setCases((history) => [record, ...history.filter(({ report: old }) => old.id !== report.id)])
+      setCases((history) => [{ example, report: historySnapshot(report) }, ...history.filter(({ report: old }) => old.id !== report.id)])
+      releaseInput()
       setDraft({ text: '' })
+      setAppendTo(undefined)
       setView({ name: 'result', record, preview })
     } catch (failure) {
       if (!job.signal.aborted) {
         setView(back)
-        setError({ message: failure instanceof Error ? failure.message : 'Simulasi belum selesai. Coba lagi.' })
+        setError({ message: failure instanceof Error ? failure.message : 'Pemeriksaan belum selesai. Coba lagi.' })
       }
     } finally {
       if (currentJob.current === job) currentJob.current = null
-    }
-  }
-  async function checkQrUrl(url: string) {
-    if (!service.createLive) return
-
-    const ticket = ++preparation.current
-    setError(undefined)
-
-    try {
-      const example = service.createLive(url)
-      const plan = await service.prepare(example.id)
-
-      if (ticket === preparation.current) {
-        navigate({
-          name: 'analyzer',
-          review: defaultReview(plan),
-        })
-      }
-    } catch {
-      if (ticket === preparation.current) {
-        setError({
-          message: 'URL dari QR Code belum dapat disiapkan.',
-        })
-      }
     }
   }
   async function addMaterial(record: SavedCase, exampleId: string) {
@@ -226,6 +265,25 @@ export function App({ service }: { service: AnalysisService }) {
     ? service.nextExample(view.record.example.id) : undefined
   const addExample = service.examples.find(({ id }) => id === addId)
 
+  function startAdding(record: SavedCase) {
+    if (record.report.mode === 'mock') {
+      if (addId) void addMaterial(record, addId)
+      return
+    }
+    setDraft({ text: '' })
+    setActiveTool(undefined)
+    setAppendTo(record)
+    navigate({ name: 'home' })
+    inputRef.current?.focus()
+  }
+
+  function stopAdding() {
+    if (!appendTo) return
+    setDraft({ text: '' })
+    setAppendTo(undefined)
+    navigate({ name: 'result', record: appendTo })
+  }
+
   return (
     <>
       <a className="skip-link" href="#main-content">Lewati ke konten</a>
@@ -235,7 +293,9 @@ export function App({ service }: { service: AnalysisService }) {
           <nav className="main-nav motion-in" aria-label="Navigasi utama">
             <button type="button" onClick={newCase} aria-current={!['history', 'password', 'policy', 'incident'].includes(view.name) ? 'page' : undefined}>Cek baru</button>
             <button type="button" onClick={() => navigate({ name: 'history' })} aria-current={view.name === 'history' ? 'page' : undefined}>Riwayat</button>
-            <button type="button" onClick={() => navigate({ name: 'password' })} aria-current={view.name === 'password' ? 'page' : undefined}>Cek password</button>
+            <button type="button" onClick={() => navigate({ name: 'password' })} aria-label="Cek password" aria-current={view.name === 'password' ? 'page' : undefined}>
+              <span className="main-nav-password-prefix">Cek </span>Password
+            </button>
             <button type="button" onClick={() => navigate({ name: 'incident' })} aria-current={view.name === 'incident' ? 'page' : undefined}>Darurat</button>
             <button type="button" onClick={openPolicy} aria-current={view.name === 'policy' ? 'page' : undefined}>Privasi</button>
           </nav>
@@ -250,6 +310,7 @@ export function App({ service }: { service: AnalysisService }) {
         {view.name === 'home' && <Home draft={draft} activeTool={activeTool} examples={examples} inputRef={inputRef}
           error={error?.message} recoverWithExample={error?.recovery === 'examples'} busy={busy}
           choice={choice} onChoose={choose} onOpenPolicy={openPolicy}
+          onCancelAdding={appendTo ? stopAdding : undefined}
           onExtractText={service.extractText ? () => { void extractFromImage() } : undefined}
           onDraft={changeDraft} onExample={(id) => {
             const chosen = examples.find((example) => example.id === id)
@@ -264,28 +325,31 @@ export function App({ service }: { service: AnalysisService }) {
           externalAllowed={externalAllowed} onOpenPolicy={openPolicy}
           preview={view.review.plan.externalConsent === 'per-check' ? draft.file?.payload : undefined}
           onUpdate={(review) => setView({ ...view, review })}
-          onBack={() => navigate(view.previous ? { name: 'result', record: view.previous } : { name: 'home' })}
+          onBack={() => navigate(view.previous?.report.mode === 'mock' ? { name: 'result', record: view.previous } : { name: 'home' })}
           onRun={(allowExternal, approvedExternalChecks) => {
             const { plan, confirmed, optional, imageScope } = view.review
-            void execute(view.previous?.example ?? plan.example, view, (update, signal) => service.run({
+            void execute(view.previous?.example ?? plan.example, view, (update, signal, stage) => service.run({
               exampleId: plan.example.id, allowExternal, approvedExternalChecks, imageScope,
               optionalChecks: optional, confirmed, existing: view.previous?.report,
-            }, update, signal))
+            }, update, signal, stage))
           }} />}
 
         {view.name === 'progress' && <Progress
           report={view.report}
+          stage={view.stage}
+          checked={view.checked}
           plannedChecks={view.back.name === 'analyzer' ? checksForReview(view.back.review) : undefined}
           onCancel={() => {
             const back = view.back
             const live = back.name === 'result' ? back.record.report.mode === 'live' : back.review.plan.example.id.startsWith('live-')
             setAnnouncement(live ? 'Pemeriksaan dibatalkan.' : 'Simulasi dibatalkan.')
-            navigate(back.name === 'analyzer' && back.previous ? { name: 'result', record: back.previous } : back)
+            navigate(back.name === 'analyzer' && back.previous?.report.mode === 'mock' ? { name: 'result', record: back.previous } : back)
           }} />}
 
-        {view.name === 'result' && <Result key={view.record.report.id} record={view.record} preview={view.preview} addExample={addExample} onCheckUrl={checkQrUrl} error={error?.message}
-          onNew={newCase} onAdd={() => { if (addId) void addMaterial(view.record, addId) }} onIncidentHelp={() => navigate({ name: 'incident' })}
-          onRetry={() => { void execute(view.record.example, view, (update, signal) => service.retry(view.record.example.id, view.record.report, update, signal)) }} />}
+        {view.name === 'result' && <Result key={view.record.report.id} record={view.record} preview={view.preview} addExample={addExample} error={error?.message}
+          externalAllowed={externalAllowed} onOpenPolicy={openPolicy}
+          onNew={newCase} onAdd={() => startAdding(view.record)} onIncidentHelp={() => navigate({ name: 'incident' })}
+          onRetry={() => { void execute(view.record.example, view, (update, signal, stage) => service.retry(view.record.example.id, view.record.report, update, signal, stage, externalAllowed)) }} />}
 
         {view.name === 'history' && <History cases={cases} onNew={newCase} onOpen={(record) => navigate({ name: 'result', record })}
           onDelete={(record) => {
@@ -294,7 +358,7 @@ export function App({ service }: { service: AnalysisService }) {
             mainRef.current?.querySelector('h1')?.focus({ preventScroll: true })
           }} />}
       {view.name === 'password' && <PasswordCheck externalAllowed={externalAllowed} onOpenPolicy={openPolicy} />}
-      {view.name === 'policy' && <Policy choice={choice} onChoose={choose} />}
+      {view.name === 'policy' && <Policy choice={choice} onChoose={choose} onBack={view.back ? () => { if (view.back) navigate(view.back) } : undefined} />}
       {view.name === 'incident' && <Incident service={service} />}
       </main>
       <span className="visually-hidden" role="status">{announcement}</span>

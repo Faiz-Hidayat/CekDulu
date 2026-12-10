@@ -23,13 +23,17 @@ backend/
 | Endpoint | Isi |
 | --- | --- |
 | `POST /api/check-message` | Pesan; `source: "screenshot"` untuk teks hasil OCR yang sudah dikonfirmasi |
+| `POST /api/prepare-text`, `/api/prepare-qr`, `/api/prepare-email` | Pratinjau dan klasifikasi lokal sebelum izin lookup. QR memberikan sidik jari untuk konfirmasi isi |
 | `POST /api/check-url`, `/api/check-hash`, `/api/check-host` | URL, SHA-256, domain atau IP |
 | `POST /api/check-file` | File hingga 10 MB (APK hingga 30 MB, izin dibaca dari manifest) |
-| `POST /api/check-qr`, `/api/check-image` | QR dan pemeriksaan gambar |
+| `POST /api/check-qr`, `/api/check-image` | QR dan pemeriksaan gambar. Lookup QR memerlukan `confirmed_fingerprint` yang sesuai dengan hasil baca |
 | `POST /api/extract-text` | OCR lokal tangkapan layar (PNG, JPG, WebP hingga 5 MB) |
 | `POST /api/check-email` | Email `.eml` hingga 10 MB |
+| `POST /api/case-summary` | Ringkasan kasus gabungan dari status cek dan verdict bahan |
 | `GET /api/incident`, `POST /api/incident` | Daftar kejadian dan langkah aman halaman Darurat |
 | `GET /api/health` | Status backend |
+
+Endpoint pemeriksaan menerima `Accept: application/x-ndjson` untuk mengirim tahapan kerja dan laporan akhir. Respons JSON tetap tersedia untuk klien API biasa.
 
 ## Menjalankan
 

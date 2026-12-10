@@ -1,610 +1,358 @@
 import { createUUID } from '../uuid'
-import type { AnalysisPlan, AnalysisService, CaseReport, DemoExample, ExtractedText, IncidentPlan, IncidentScenario, LiveFileTool, TextSource } from '../analysis/model'
+import type { AnalysisPlan, AnalysisService, Artifact, CaseReport, CheckPlan, DemoExample, ExtractedText, IncidentPlan, IncidentScenario, LiveFileTool, LiveStage, TextSource } from '../analysis/model'
 import { mockAnalysis } from '../mock/service'
 import { imageArtifact, imageAuthenticityCheck, imageChecks, imageReputationCheck } from './imagePlan'
+import { appendLiveReport, replaceLiveLookup, retryMaterial } from './cases'
+import { loadChoice } from '../analysis/consent'
 
-// Alamat backend Python (FastAPI). Bisa diganti lewat file .env: VITE_BACKEND_URL=...
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL ?? 'http://127.0.0.1:8000'
-const LIVE_PREFIX = 'live-'
-
-// Teks pesan yang sedang diperiksa, disimpan per id kasus live.
-const liveTexts = new Map<string, string>()
-// Asal teks (mis. OCR tangkapan layar), agar laporan menunjukkan Tangkapan layar → Teks.
-const liveSources = new Map<string, TextSource>()
-const liveFiles = new Map<string, File>()
-const liveFileTools = new Map<string, LiveFileTool>()
+const STREAM = 'application/x-ndjson'
+const LOCAL = 'Backend Python CekDulu (lokal)'
+const REPUTATION = 'VirusTotal dan Kaspersky OpenTIP'
 const fileEndpoints: Record<LiveFileTool, string> = {
-  file: '/api/check-file',
-  qr: '/api/check-qr',
-  image: '/api/check-image',
-  email: '/api/check-email',
+  file: '/api/check-file', qr: '/api/check-qr', image: '/api/check-image', email: '/api/check-email',
 }
 
-// Panduan Darurat dihitung backend (pohon keputusan lokal), jadi tetap bisa dipakai tanpa kunci API.
-async function fetchIncident(init: RequestInit = {}): Promise<Response> {
-  let response: Response
-  try {
-    response = await fetch(`${BACKEND_URL}/api/incident`, init)
-  } catch (failure) {
-    if (init.signal?.aborted) throw failure
-    throw new Error('Panduan belum dapat dimuat karena backend CekDulu tidak dapat dihubungi.')
-  }
-  if (!response.ok) throw new Error('Panduan belum dapat dimuat. Coba lagi.')
-  return response
-}
+type DraftFile = { file: File; tool: LiveFileTool; fingerprint?: string }
+type DraftText = { text: string; source?: TextSource; prepared?: PreparedText }
+type PreparedLink = { display: string; blocked: string }
+type PreparedLinks = { links: PreparedLink[]; skipped: number }
+type PreparedText =
+  | { kind: 'hash'; display: string }
+  | { kind: 'url'; display: string; target: string; blocked: string }
+  | { kind: 'domain' | 'ip'; display: string; target: string; local: boolean }
+  | ({ kind: 'message'; display: string } & PreparedLinks)
+type PreparedQR = { kind: 'url' | 'text'; display: string; blocked: string; fingerprint: string }
+
+const drafts = new Map<string, DraftFile | DraftText>()
 
 function isLive(id: string) {
-  return id.startsWith(LIVE_PREFIX)
+  return id.startsWith('live-')
 }
 
-// Sama dengan LINK_PATTERN di backend/cekdulu/analyzers/message.py.
-const LINK_PATTERN = /(https?:\/\/\S+|\b[\w-]+(\.|\[\.\])(com|id|co\.id|net|org|example|xyz|info|ly)(\/\S*)?)/gi
-const MAX_LINKS = 5
-
-function findLinks(text: string): string[] {
-  const links: string[] = []
-  for (const match of text.matchAll(LINK_PATTERN)) {
-    const link = match[0].replace(/[.,!?)]+$/, '')
-    if (!links.includes(link)) links.push(link)
-  }
-  return links
+function json(data: object): RequestInit {
+  return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }
 }
 
-const SHA256_PATTERN = /^[0-9a-f]{64}$/i
-
-function isSha256(text: string): boolean {
-  return SHA256_PATTERN.test(text.trim())
+function upload(file: File) {
+  const body = new FormData()
+  body.append('file', file)
+  return body
 }
 
-// Sama dengan DOMAIN_PATTERN di backend/cekdulu/analyzers/host.py.
-const DOMAIN_PATTERN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i
-const IPV4_PATTERN = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/
-
-type HostTarget = { kind: 'domain' | 'ip'; value: string; local: boolean }
-
-// IPv4 yang tidak diperiksa ke layanan luar (privat, lokal, dokumentasi).
-function isLocalIPv4(ip: string): boolean {
-  const [a, b, c] = ip.split('.').map(Number)
-  return a === 10 || a === 127 || a === 0 ||
-    (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
-    (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127) ||
-    (a === 192 && b === 0 && c === 2) || (a === 198 && b === 51 && c === 100) ||
-    (a === 203 && b === 0 && c === 113)
-}
-
-function isIPv6(text: string): boolean {
-  if (!text.includes(':') || !/^[0-9a-f:.]+$/i.test(text)) return false
+async function responseFor(path: string, init: RequestInit = {}) {
+  const deadline = AbortSignal.timeout(45_000)
+  const signal = init.signal ? AbortSignal.any([deadline, init.signal]) : deadline
+  let response: Response
   try {
-    new URL(`http://[${text}]/`)
-    return true
-  } catch {
-    return false
+    response = await fetch(BACKEND_URL + path, { ...init, signal })
+  } catch (failure) {
+    if (init.signal?.aborted) throw failure
+    throw new Error(deadline.aborted
+      ? 'Pemeriksaan memakan waktu terlalu lama. Coba lagi, atau lanjutkan dengan cek lokal.'
+      : 'Backend CekDulu tidak dapat dihubungi. Pastikan backend berjalan lalu coba lagi.')
   }
+  if (response.ok) return response
+  const error = await response.json().catch(() => null) as { detail?: unknown } | null
+  if (typeof error?.detail === 'string') throw new Error(error.detail)
+  if (response.status === 422) throw new Error('Masukan tidak dapat diproses. Periksa format, panjang teks, atau jenis file.')
+  if (response.status === 429) throw new Error('Batas pemeriksaan tercapai. Tunggu sebentar lalu coba lagi.')
+  throw new Error('Pemeriksaan belum dapat diselesaikan. Coba lagi atau pilih cek lokal.')
 }
 
-/** Domain atau alamat IP saja (tanpa skema, path, atau spasi). Selain itu null. */
-function parseHost(text: string): HostTarget | null {
-  const value = text.trim().replace(/\.$/, '').toLowerCase()
-  if (IPV4_PATTERN.test(value)) return { kind: 'ip', value, local: isLocalIPv4(value) }
-  if (isIPv6(value)) return { kind: 'ip', value, local: value === '::1' || /^f[cd]|^fe80/.test(value) }
-  if (DOMAIN_PATTERN.test(value)) return { kind: 'domain', value, local: false }
-  return null
+function isCaseReport(value: unknown): value is CaseReport {
+  if (!value || typeof value !== 'object') return false
+  const report = value as Partial<CaseReport>
+  return report.mode === 'live' && typeof report.id === 'string' && typeof report.createdAt === 'string'
+    && Number.isFinite(Date.parse(report.createdAt)) && Array.isArray(report.artifacts) && Array.isArray(report.checks)
+    && Array.isArray(report.evidence) && Array.isArray(report.actions)
+    && typeof report.summary === 'string'
+    && ['completed', 'partial', 'failed', 'unsupported', 'rate_limited'].includes(String(report.status))
+    && (report.verdict === null || ['UNSAFE', 'SUSPICIOUS', 'INCONCLUSIVE', 'NOT_FLAGGED'].includes(String(report.verdict)))
 }
 
-function isUrl(text: string): boolean {
+async function streamReport(path: string, init: RequestInit, signal: AbortSignal, onStage?: (stage: LiveStage) => void): Promise<CaseReport> {
+  const headers = new Headers(init.headers)
+  headers.set('Accept', STREAM)
+  const response = await responseFor(path, { ...init, headers, signal })
+  const invalid = 'Laporan backend tidak lengkap. Jalankan versi backend CekDulu yang terbaru lalu coba lagi.'
+  if (!response.headers.get('Content-Type')?.includes(STREAM)) {
+    const report: unknown = await response.json().catch(() => null)
+    if (!isCaseReport(report)) throw new Error(invalid)
+    return report
+  }
+  if (!response.body) throw new Error(invalid)
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let pending = ''
   try {
-    const url = new URL(text.trim())
-
-    return url.protocol === 'http:' ||
-           url.protocol === 'https:'
-  } catch {
-    return false
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      pending += value
+      const lines = pending.split('\n')
+      pending = lines.pop() ?? ''
+      for (const line of lines) {
+        if (!line.trim()) continue
+        const event = JSON.parse(line) as Partial<LiveStage> & { type?: string; message?: string; report?: unknown }
+        if (event.type === 'progress' && typeof event.label === 'string') {
+          onStage?.({ label: event.label, checkId: event.checkId, status: event.status })
+        }
+        if (event.type === 'error' && typeof event.message === 'string') throw new Error(event.message)
+        if (event.type === 'result' && isCaseReport(event.report)) return event.report
+      }
+    }
+  } catch (error) {
+    if (signal.aborted) throw error
+    if (error instanceof SyntaxError) throw new Error(invalid)
+    if (error instanceof TypeError || (error instanceof DOMException && error.name === 'AbortError')) {
+      throw new Error('Koneksi pemeriksaan terputus. Masukan Anda masih tersedia untuk dicoba lagi.')
+    }
+    throw error
+  } finally {
+    await reader.cancel().catch(() => {})
+    reader.releaseLock()
   }
+  throw new Error(invalid)
 }
 
-function liveExample(id: string, text: string, source?: TextSource): DemoExample {
+function liveExample(id: string, title: string): DemoExample {
+  return { id, title, detail: 'Pemeriksaan live CekDulu', specialist: 'message', input: { kind: 'text', value: '' } }
+}
+
+function artifact(kind: Artifact['kind'], id: string, label: string, displayValue: string): Artifact {
+  return { id, kind, label, displayValue, extractionStatus: 'not_needed' }
+}
+
+function local(id: string, item: Artifact, label: string, method: CheckPlan['method'] = 'static'): CheckPlan {
+  return { id, artifactId: item.id, label, source: LOCAL, method, required: true }
+}
+
+function external(id: string, item: Artifact, label: string, recipient: string, data: string, purpose: string): CheckPlan {
   return {
-    id,
-    title: source
-      ? 'Tangkapan layar yang diperiksa'
-      : isSha256(text)
-      ? 'Hash SHA-256 yang diperiksa'
-      : isUrl(text)
-        ? 'URL yang diperiksa'
-        : parseHost(text)?.kind === 'domain'
-          ? 'Domain yang diperiksa'
-          : parseHost(text)
-            ? 'Alamat IP yang diperiksa'
-            : 'Pesan yang ditempel',
-    detail: 'LIVE · Dianalisis oleh backend Python lokal.',
-    specialist: 'message',
-    input: { kind: 'text', value: text },
+    id, artifactId: item.id, label, source: recipient, method: 'lookup', required: true,
+    external: { data, recipient, purpose, visibility: 'Data dikirim ke layanan yang tercantum, sesuai Ketentuan & Privasi.' },
   }
 }
-function liveFileExample(
-  id: string,
-  file: File,
-  tool: LiveFileTool = 'file'
-): DemoExample {
+
+function urlLookup(item: Artifact, id = 'check-url-reputation') {
+  return external(id, item, 'Pemeriksaan reputasi URL', REPUTATION, 'Alamat URL', 'Memeriksa reputasi alamat yang dikonfirmasi.')
+}
+
+function hashLookup(item: Artifact) {
+  return external('check-file-reputation', item, 'Pemeriksaan reputasi file', REPUTATION, 'Hash SHA-256', 'Mencari catatan untuk hash yang sama.')
+}
+
+function linkPlan(parent: Artifact, prepared: PreparedLinks) {
+  const items = prepared.links.map(({ display }, index) => ({
+    ...artifact('url', 'live-url-' + (index + 1), 'Tautan ' + (index + 1), display),
+    parentId: parent.id,
+  }))
+  const checks = items.flatMap((item, index) => prepared.links[index].blocked
+    ? [local('check-url-local-' + (index + 1), item, 'Ciri URL lokal')]
+    : [urlLookup(item, 'check-url-reputation-' + (index + 1))])
+  const blocked = prepared.links.filter((link) => link.blocked).length
+  const notice = [
+    blocked ? blocked + ' tautan akan diperiksa secara lokal karena memuat alamat atau bagian yang bersifat privat.' : '',
+    prepared.skipped ? prepared.skipped + ' tautan lain melampaui batas pemeriksaan.' : '',
+  ].filter(Boolean).join(' ')
+  return { items, checks, notice }
+}
+
+async function prepareFile(id: string, draft: DraftFile, signal?: AbortSignal): Promise<AnalysisPlan> {
+  const { tool, file } = draft
+  const filename = file.name
+  if (tool === 'image') {
+    return { example: liveExample(id, 'Gambar yang diperiksa'), artifacts: [imageArtifact(filename)], checks: imageChecks, externalConsent: 'per-check', imageScope: 'authenticity' }
+  }
+  if (tool === 'qr') {
+    const response = await responseFor('/api/prepare-qr', { method: 'POST', body: upload(file), signal })
+    const prepared = await response.json() as PreparedQR
+    draft.fingerprint = prepared.fingerprint
+    const item = artifact('qr', 'live-qr', 'Kode QR', filename)
+    const url = artifact('url', 'live-url', 'Tujuan kode QR', prepared.display)
+    return {
+      example: liveExample(id, 'Kode QR yang diperiksa'), artifacts: [item],
+      checks: [
+        local('check-qr-decode', item, 'Membaca kode QR', 'extraction'),
+        ...(prepared.kind === 'url' ? [local('check-url-local', url, 'Ciri URL lokal')] : []),
+        ...(prepared.kind === 'url' && !prepared.blocked ? [urlLookup(url)] : []),
+      ],
+      confirmation: { label: prepared.kind === 'url' ? 'Konfirmasi tautan dari QR' : 'Konfirmasi isi QR', preview: prepared.display },
+      notice: prepared.blocked,
+    }
+  }
+  if (tool === 'email') {
+    const response = await responseFor('/api/prepare-email', { method: 'POST', body: upload(file), signal })
+    const item = artifact('file', 'live-email', 'Email (.eml)', filename)
+    const links = linkPlan(item, await response.json() as PreparedLinks)
+    return {
+      example: liveExample(id, 'Email yang diperiksa'), artifacts: [item, ...links.items],
+      checks: [local('check-email-headers', item, 'Baca header email'), local('check-message-context', item, 'Tinjau isi email', 'context'), ...links.checks],
+      notice: links.notice,
+    }
+  }
+
+  const item = artifact('file', 'live-file', 'File yang diperiksa', filename)
+  const apk = /\.apk$/i.test(filename) ? [local('check-apk-manifest', item, 'Baca izin dari manifest Android')] : []
   return {
-    id,
-    title: tool === 'qr'
-      ? 'QR Code yang diperiksa'
-      : tool === 'image' ? 'Gambar yang diperiksa' : tool === 'email' ? 'Email yang diperiksa' : 'File yang diperiksa',
-    detail: tool === 'image' ? 'LIVE · Pemeriksaan keamanan file dan keaslian media.' : 'LIVE · Dianalisis oleh backend Python lokal.',
-    specialist: tool === 'image' || tool === 'email' ? 'message' : 'file',
-    input: {
-      kind: 'file',
-      name: file.name,
-      mime: file.type,
-      size: file.size,
-    },
+    example: liveExample(id, item.label), artifacts: [item],
+    checks: [local('check-file-hash', item, 'Hitung SHA-256'), local('check-file-type', item, 'Deteksi tipe file'), ...apk, hashLookup(item)],
   }
 }
-/**
- * Service gabungan:
- * - Contoh demo bawaan tetap memakai fixture simulasi (mockAnalysis).
- * - Pesan bebas yang diketik pengguna dikirim ke backend Python.
- */
+
+async function prepareLiveText(id: string, draft: DraftText, signal?: AbortSignal): Promise<AnalysisPlan> {
+  const response = await responseFor('/api/prepare-text', { ...json({ text: draft.text, source: draft.source?.kind }), signal })
+  const prepared = await response.json() as PreparedText
+  draft.prepared = prepared
+  if (prepared.kind === 'hash') {
+    const item = artifact('hash', 'live-file', 'Hash SHA-256 yang diperiksa', prepared.display)
+    return { example: liveExample(id, item.label), artifacts: [item], checks: [local('check-file-hash', item, 'Validasi format SHA-256'), hashLookup(item)] }
+  }
+  if (prepared.kind === 'url') {
+    const item = artifact('url', 'live-url', 'URL yang diperiksa', prepared.display)
+    return {
+      example: liveExample(id, item.label), artifacts: [item],
+      checks: [local('check-url-local', item, 'Ciri URL lokal'), ...(!prepared.blocked ? [urlLookup(item)] : [])],
+      notice: prepared.blocked,
+    }
+  }
+  if (prepared.kind === 'domain' || prepared.kind === 'ip') {
+    const item = artifact('url', 'live-host', prepared.kind === 'domain' ? 'Domain yang diperiksa' : 'Alamat IP yang diperiksa', prepared.display)
+    const context = prepared.kind === 'domain'
+      ? [
+          external('check-host-dns', item, 'Pemeriksaan DNS', 'Cloudflare DNS', 'Nama domain', 'Mencari alamat IP domain.'),
+          external('check-host-rdap', item, 'Data pendaftaran', 'rdap.org', 'Nama domain', 'Melihat waktu pendaftaran.'),
+        ]
+      : [
+          external('check-host-rdap', item, 'Data blok IP', 'rdap.org', 'Alamat IP', 'Membaca jaringan dan negara blok IP.'),
+          external('check-host-abuseipdb', item, 'Reputasi IP', 'AbuseIPDB', 'Alamat IP', 'Mencari laporan penyalahgunaan.'),
+        ]
+    return {
+      example: liveExample(id, item.label), artifacts: [item],
+      checks: prepared.local ? [local('check-host-rdap', item, 'Identifikasi alamat lokal atau privat')] : context,
+      notice: prepared.local ? 'Alamat ini tetap diperiksa secara lokal.' : 'Metadata domain atau IP hanya memberi konteks.',
+    }
+  }
+  if (prepared.kind !== 'message') throw new Error('Jenis masukan belum didukung oleh backend.')
+  const screenshot = draft.source && artifact('screenshot', 'live-screenshot', 'Tangkapan layar', draft.source.name)
+  const item = artifact('message', 'live-message', screenshot ? 'Teks dari tangkapan layar' : 'Pesan yang ditempel', prepared.display)
+  if (screenshot) {
+    item.parentId = screenshot.id
+    item.extractionStatus = 'confirmed'
+  }
+  const links = linkPlan(item, prepared)
+  return {
+    example: liveExample(id, screenshot ? 'Tangkapan layar yang diperiksa' : item.label),
+    artifacts: [...(screenshot ? [screenshot] : []), item, ...links.items],
+    checks: [
+      ...(screenshot ? [local('check-screenshot-ocr', screenshot, 'Baca teks tangkapan layar', 'extraction')] : []),
+      local('check-message-context', item, 'Tinjau konteks pesan', 'context'), ...links.checks,
+    ],
+    notice: links.notice,
+  }
+}
+
+async function summarizeCase(report: CaseReport, signal: AbortSignal): Promise<CaseReport> {
+  const response = await responseFor('/api/case-summary', {
+    ...json({
+      verdicts: report.artifacts.map(({ verdict }) => verdict ?? null),
+      checks: report.checks.map(({ status, required, coverage }) => ({ status, required, coverage })),
+    }), signal,
+  })
+  const status = await response.json() as Pick<CaseReport, 'verdict' | 'summary' | 'status'>
+  return { ...report, ...status }
+}
+
 export const backendAnalysis: AnalysisService = {
   examples: mockAnalysis.examples,
 
   createLive(text, source) {
-    const id = `${LIVE_PREFIX}${createUUID()}`
-    liveTexts.set(id, text)
-    if (source) liveSources.set(id, source)
-    return liveExample(id, text, source)
-  },
-
-  async extractText(file, signal) {
-    const formData = new FormData()
-    formData.append('file', file)
-    let response: Response
-    try {
-      response = await fetch(`${BACKEND_URL}/api/extract-text`, { method: 'POST', body: formData, signal })
-    } catch (failure) {
-      if (signal?.aborted) throw failure
-      throw new Error('Layanan pembaca teks tidak dapat dihubungi. Pastikan backend berjalan.')
-    }
-    if (!response.ok) {
-      const body = await response.json().catch(() => null) as { detail?: unknown } | null
-      throw new Error(typeof body?.detail === 'string' ? body.detail : 'Teks pada gambar belum dapat dibaca.')
-    }
-    return await response.json() as ExtractedText
-  },
-
-  async incidentScenarios(signal) {
-    const response = await fetchIncident({ signal })
-    return (await response.json() as { scenarios: IncidentScenario[] }).scenarios
-  },
-
-  async incidentPlan(selected, signal) {
-    const response = await fetchIncident({
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ selected }),
-      signal,
-    })
-    return await response.json() as IncidentPlan
+    const id = 'live-' + createUUID()
+    drafts.set(id, { text, source })
+    return liveExample(id, 'Masukan untuk diperiksa')
   },
 
   createLiveFile(file, tool = 'file') {
-    const id = `${LIVE_PREFIX}${createUUID()}`
-    liveFiles.set(id, file)
-    liveFileTools.set(id, tool)
-    return liveFileExample(id, file, tool)
+    const id = 'live-' + createUUID()
+    drafts.set(id, { file, tool })
+    return liveExample(id, 'File untuk diperiksa')
   },
 
-  async prepare(exampleId) {
-    if (!isLive(exampleId)) return mockAnalysis.prepare(exampleId)
-    const text = liveTexts.get(exampleId) ?? ''
+  release(id) { drafts.delete(id) },
 
-    const file = liveFiles.get(exampleId)
-
-    const tool = liveFileTools.get(exampleId) ?? 'file'
-
-    if (file && tool === 'image') {
-      return {
-        example: liveFileExample(exampleId, file, tool),
-        artifacts: [imageArtifact(file.name)],
-        checks: imageChecks,
-        externalConsent: 'per-check',
-        imageScope: 'authenticity',
-      }
-    }
-
-    if (file && tool === 'qr') {
-      const artifact = {
-        id: 'live-qr',
-        kind: 'qr' as const,
-        label: 'QR Code yang diperiksa',
-        displayValue: file.name,
-        extractionStatus: 'not_needed' as const,
-      }
-
-      return {
-        example: liveFileExample(exampleId, file, tool),
-        artifacts: [artifact],
-        checks: [
-          {
-            id: 'check-qr-decode',
-            artifactId: artifact.id,
-            label: 'Pembacaan QR Code',
-            source: 'Backend Python CekDulu (lokal)',
-            method: 'static',
-            required: true,
-          },
-          {
-            id: 'check-url-reputation',
-            artifactId: artifact.id,
-            label: 'Reputasi URL dari QR (jika isinya URL)',
-            source: 'VirusTotal',
-            method: 'lookup',
-            required: true,
-            external: {
-              data: 'Hanya URL hasil pembacaan QR, bukan gambarnya',
-              recipient: 'VirusTotal dan Kaspersky OpenTIP',
-              purpose: 'Memeriksa reputasi dan indikasi URL berbahaya',
-              visibility: 'URL dikirim ke layanan pihak ketiga melalui API',
-            },
-          },
-        ],
-      }
-    }
-
-    if (file && tool === 'email') {
-      const email = {
-        id: 'live-email', kind: 'file' as const, label: 'Email (.eml)',
-        displayValue: file.name, extractionStatus: 'not_needed' as const,
-      }
-      return {
-        example: liveFileExample(exampleId, file, tool),
-        artifacts: [email],
-        checks: [
-          {
-            id: 'check-email-headers', artifactId: email.id, label: 'Header pengirim',
-            source: 'Pembaca email CekDulu (lokal)', method: 'static', required: true,
-          },
-          {
-            id: 'check-message-context', artifactId: email.id, label: 'Tinjau isi email',
-            source: 'Backend Python CekDulu (lokal)', method: 'context', required: true,
-          },
-          {
-            id: 'check-url-reputation-1', artifactId: email.id, label: 'Reputasi tautan di email',
-            source: 'VirusTotal', method: 'lookup', required: true,
-            external: {
-              data: 'Hanya tautan di email, bukan isi atau lampiran',
-              recipient: 'VirusTotal dan Kaspersky OpenTIP',
-              purpose: 'Memeriksa reputasi tautan di email',
-              visibility: 'Tautan dikirim ke layanan pihak ketiga. Tautan bertoken tidak dikirim.',
-            },
-          },
-        ],
-      }
-    }
-
-    if (file) {
-      const artifact = {
-        id: 'live-file',
-        kind: 'file' as const,
-        label: 'File yang diperiksa',
-        displayValue: file.name,
-        extractionStatus: 'not_needed' as const,
-      }
-
-      return {
-        example: liveFileExample(exampleId, file),
-        artifacts: [artifact],
-        checks: [
-          {
-            id: 'check-file-hash',
-            artifactId: artifact.id,
-            label: 'Perhitungan SHA-256',
-            source: 'Backend Python CekDulu (lokal)',
-            method: 'static',
-            required: true,
-          },
-          {
-            id: 'check-file-type',
-            artifactId: artifact.id,
-            label: 'Deteksi tipe file',
-            source: 'Backend Python CekDulu (lokal)',
-            method: 'static',
-            required: true,
-          },
-          ...(file.name.toLowerCase().endsWith('.apk') ? [{
-            id: 'check-apk-manifest',
-            artifactId: artifact.id,
-            label: 'Izin aplikasi Android (manifest)',
-            source: 'Pembaca manifest CekDulu (lokal)',
-            method: 'static' as const,
-            required: true,
-          }] : []),
-          {
-            id: 'check-file-reputation',
-            artifactId: artifact.id,
-            label: 'Pemeriksaan reputasi file',
-            source: 'VirusTotal',
-            method: 'lookup',
-            required: true,
-            external: {
-              data: 'Hash SHA-256 file',
-              recipient: 'VirusTotal dan Kaspersky OpenTIP',
-              purpose: 'Memeriksa reputasi file',
-              visibility: 'Hanya hash yang dikirim, bukan isi file',
-            },
-          },
-        ],
-      }
-    }
-
-    const fromScreenshot = liveSources.has(exampleId)
-    if (!fromScreenshot && isSha256(text)) {
-      const hash = {
-        id: 'live-file',
-        kind: 'hash' as const,
-        label: 'Hash SHA-256 yang diperiksa',
-        displayValue: text.trim().toLowerCase(),
-        extractionStatus: 'not_needed' as const,
-      }
-
-      return {
-        example: liveExample(exampleId, text),
-        artifacts: [hash],
-        checks: [
-          {
-            id: 'check-file-hash',
-            artifactId: hash.id,
-            label: 'Validasi format SHA-256',
-            source: 'Backend Python CekDulu (lokal)',
-            method: 'static',
-            required: true,
-          },
-          {
-            id: 'check-file-reputation',
-            artifactId: hash.id,
-            label: 'Pemeriksaan reputasi file',
-            source: 'VirusTotal',
-            method: 'lookup',
-            required: true,
-            external: {
-              data: 'Hash SHA-256 yang ditempel',
-              recipient: 'VirusTotal dan Kaspersky OpenTIP',
-              purpose: 'Memeriksa reputasi file dengan hash ini',
-              visibility: 'Hanya hash yang dikirim. Hash bisa menunjukkan file apa yang sedang Anda periksa.',
-            },
-          },
-        ],
-      }
-    }
-
-    const host = fromScreenshot ? null : parseHost(text)
-    if (host) {
-      const artifact = {
-        id: 'live-host',
-        kind: 'url' as const,
-        label: host.kind === 'domain' ? 'Domain yang diperiksa' : 'Alamat IP yang diperiksa',
-        displayValue: host.value,
-        extractionStatus: 'not_needed' as const,
-      }
-      const visibility = 'Hanya nama domain/alamat IP yang dikirim ke layanan publik pihak ketiga. Situsnya tidak dibuka.'
-      const checks: AnalysisPlan['checks'] = host.kind === 'domain'
-        ? [
-            {
-              id: 'check-host-dns', artifactId: artifact.id, label: 'Pemeriksaan DNS',
-              source: 'Cloudflare DNS (DoH)', method: 'lookup', required: true,
-              external: { data: 'Nama domain', recipient: 'Cloudflare DNS', purpose: 'Mencari alamat IP yang dipakai domain', visibility },
-            },
-            {
-              id: 'check-host-rdap', artifactId: artifact.id, label: 'Data pendaftaran (RDAP)',
-              source: 'RDAP (rdap.org)', method: 'lookup', required: true,
-              external: { data: 'Nama domain', recipient: 'rdap.org', purpose: 'Melihat kapan domain didaftarkan', visibility },
-            },
-          ]
-        : host.local
-          ? [{
-              id: 'check-host-rdap', artifactId: artifact.id, label: 'Data blok IP (RDAP)',
-              source: 'Backend Python CekDulu (lokal)', method: 'static', required: true,
-            }]
-          : [
-              {
-                id: 'check-host-rdap', artifactId: artifact.id, label: 'Data blok IP (RDAP)',
-                source: 'RDAP (rdap.org)', method: 'lookup', required: true,
-                external: { data: 'Alamat IP', recipient: 'rdap.org', purpose: 'Melihat nama jaringan dan negara blok IP', visibility },
-              },
-              {
-                id: 'check-host-abuseipdb', artifactId: artifact.id, label: 'Reputasi IP (AbuseIPDB)',
-                source: 'AbuseIPDB', method: 'lookup', required: true,
-                external: { data: 'Alamat IP', recipient: 'AbuseIPDB', purpose: 'Melihat laporan penyalahgunaan IP', visibility },
-              },
-            ]
-
-      return { example: liveExample(exampleId, text), artifacts: [artifact], checks }
-    }
-
-    if (!fromScreenshot && isUrl(text)) {
-      const url = {
-        id: 'live-url',
-        kind: 'url' as const,
-        label: 'URL yang diperiksa',
-        displayValue: text.trim(),
-        extractionStatus: 'not_needed' as const,
-      }
-
-      return {
-        example: liveExample(exampleId, text),
-        artifacts: [url],
-        checks: [
-          {
-            id: 'check-url-local',
-            artifactId: url.id,
-            label: 'Pemeriksaan karakteristik URL',
-            source: 'Backend Python CekDulu (lokal)',
-            method: 'static',
-            required: true,
-          },
-
-          {
-            id: 'check-url-reputation',
-            artifactId: url.id,
-            label: 'Pemeriksaan reputasi URL',
-            source: 'VirusTotal',
-            method: 'lookup',
-            required: true,
-            external: {
-              data: 'URL yang dimasukkan pengguna',
-              recipient: 'VirusTotal dan Kaspersky OpenTIP',
-              purpose: 'Memeriksa reputasi dan indikasi URL berbahaya',
-              visibility: 'URL dikirim ke layanan pihak ketiga melalui API',
-            },
-          },
-
-        ],
-      }
-    }
-
-    const source = liveSources.get(exampleId)
-    const screenshot = source && {
-      id: 'live-screenshot', kind: 'screenshot' as const, label: 'Tangkapan layar',
-      displayValue: source.name, extractionStatus: 'confirmed' as const,
-    }
-    const message = {
-      id: 'live-message', kind: 'message' as const,
-      label: screenshot ? 'Teks dari tangkapan layar' : 'Pesan yang ditempel',
-      displayValue: text, extractionStatus: screenshot ? 'confirmed' as const : 'not_needed' as const,
-      ...(screenshot ? { parentId: screenshot.id } : {}),
-    }
-    // Tautan di pesan ikut diperiksa backend. Daftar ini hanya untuk pratinjau
-    // dan permintaan izin; backend tetap yang menentukan tautan mana yang dicek.
-    const links = findLinks(text).slice(0, MAX_LINKS)
-    const linkArtifacts = links.map((link, index) => ({
-      id: `live-url-${index + 1}`, kind: 'url' as const, label: `Tautan ${index + 1}`,
-      parentId: message.id, displayValue: link, extractionStatus: 'not_needed' as const,
-    }))
-    return {
-      example: liveExample(exampleId, text, source),
-      artifacts: [...(screenshot ? [screenshot] : []), message, ...linkArtifacts],
-      checks: [
-        ...(screenshot ? [{
-          id: 'check-screenshot-ocr', artifactId: screenshot.id, label: 'Baca teks tangkapan layar',
-          source: 'OCR lokal CekDulu', method: 'extraction' as const, required: true,
-        }] : []),
-        {
-          id: 'check-message-context', artifactId: message.id, label: 'Tinjau konteks pesan',
-          source: 'Backend Python CekDulu (lokal)', method: 'context', required: true,
-        },
-        ...(links.length ? [{
-          id: 'check-url-reputation-1', artifactId: linkArtifacts[0].id,
-          label: links.length > 1 ? `Reputasi ${links.length} tautan di pesan` : 'Reputasi tautan di pesan',
-          source: 'VirusTotal', method: 'lookup' as const, required: true,
-          external: {
-            data: 'Hanya tautan yang ditemukan, bukan isi pesan',
-            recipient: 'VirusTotal dan Kaspersky OpenTIP',
-            purpose: 'Memeriksa reputasi dan indikasi tautan berbahaya',
-            visibility: 'Tautan dikirim ke layanan pihak ketiga. Jangan izinkan jika tautan berisi token atau data pribadi.',
-          },
-        }] : []),
-      ],
-    }
+  async extractText(file, signal) {
+    return await (await responseFor('/api/extract-text', { method: 'POST', body: upload(file), signal })).json() as ExtractedText
   },
 
-  async run(request, onUpdate, signal) {
+  async incidentScenarios(signal) {
+    return (await (await responseFor('/api/incident', { signal })).json() as { scenarios: IncidentScenario[] }).scenarios
+  },
+
+  async incidentPlan(selected, signal) {
+    return await (await responseFor('/api/incident', { ...json({ selected }), signal })).json() as IncidentPlan
+  },
+
+  async prepare(id, signal) {
+    if (!isLive(id)) return mockAnalysis.prepare(id)
+    const draft = drafts.get(id)
+    if (!draft) throw new Error('Masukan sudah dilepas. Pilih bahan lagi untuk meninjau pemeriksaan.')
+    return 'file' in draft ? prepareFile(id, draft, signal) : prepareLiveText(id, draft, signal)
+  },
+
+  async run(request, onUpdate, signal, onStage) {
     if (!isLive(request.exampleId)) return mockAnalysis.run(request, onUpdate, signal)
+    const draft = drafts.get(request.exampleId)
+    if (!draft) throw new Error('Masukan sudah dilepas. Kembali ke input dan pilih bahan lagi.')
+    const consent = request.allowExternal && (loadChoice() ?? 'granted') === 'granted'
 
-    const file = liveFiles.get(request.exampleId)
-    const tool = liveFileTools.get(request.exampleId) ?? 'file'
-    const imageScope = request.imageScope ?? 'combined'
-
-    if (file) {
-      const formData = new FormData()
-      formData.append('file', file)
+    let report: CaseReport
+    if ('file' in draft) {
+      const { file, tool, fingerprint } = draft
+      const body = upload(file)
       if (tool === 'image') {
         const approved = new Set(request.approvedExternalChecks ?? [])
-        formData.append('case_report', 'true')
-        formData.append('scope', imageScope)
-        formData.append('consent', String(imageScope !== 'security' && approved.has(imageAuthenticityCheck.id)))
-        formData.append('hash_consent', String(imageScope !== 'authenticity' && approved.has(imageReputationCheck.id)))
+        body.append('case_report', 'true')
+        body.append('scope', request.imageScope ?? 'combined')
+        body.append('consent', String(consent && approved.has(imageAuthenticityCheck.id)))
+        body.append('hash_consent', String(consent && approved.has(imageReputationCheck.id)))
       } else {
-        formData.append('consent', String(request.allowExternal === true))
+        body.append('consent', String(consent))
+        if (tool === 'qr') {
+          if (!request.confirmed || !fingerprint) throw new Error('Konfirmasi hasil baca kode QR terlebih dahulu.')
+          body.append('confirmed_fingerprint', fingerprint)
+        }
       }
-
-      let response: Response
-
-      try {
-        response = await fetch(`${BACKEND_URL}${fileEndpoints[tool]}`, {
-          method: 'POST',
-          body: formData,
-          signal,
-        })
-      } catch (failure) {
-        if (signal.aborted) throw failure
-        throw new Error('Layanan pemeriksaan tidak dapat dihubungi. Silakan coba lagi dalam beberapa saat.')
-      }
-
-      if (!response.ok) {
-        const error = await response.json().catch(() => null)
-
-        throw new Error(
-          typeof error?.detail === 'string'
-            ? error.detail
-            : tool === 'qr'
-              ? 'QR Code tidak dapat diperiksa.'
-              : 'Backend menolak file ini. Periksa ukuran dan isi file.'
-        )
-      }
-
-      const report = await response.json() as CaseReport
-      if (tool === 'image' && (
-        report?.mode !== 'live' || report.imageScope !== imageScope ||
-        !Array.isArray(report.artifacts) || !Array.isArray(report.checks)
-      )) {
-        throw new Error('Format laporan gambar belum didukung. Gunakan backend CekDulu versi terbaru.')
-      }
-      if (tool === 'image') {
-        liveFiles.delete(request.exampleId)
-        liveFileTools.delete(request.exampleId)
-      }
-      return report
+      report = await streamReport(fileEndpoints[tool], { method: 'POST', body }, signal, onStage)
+    } else {
+      const { text, source, prepared } = draft
+      if (!prepared) throw new Error('Tinjau jenis masukan terlebih dahulu.')
+      const jsonRequest = prepared.kind === 'hash'
+        ? { path: '/api/check-hash', body: { sha256: prepared.display, consent } }
+        : prepared.kind === 'url'
+          ? { path: '/api/check-url', body: { url: prepared.target, consent } }
+          : prepared.kind === 'domain' || prepared.kind === 'ip'
+            ? { path: '/api/check-host', body: { target: prepared.target, consent } }
+            : { path: '/api/check-message', body: { text, consent, source: source?.kind, source_name: source?.name } }
+      report = await streamReport(jsonRequest.path, json(jsonRequest.body), signal, onStage)
     }
-
-    const text = liveTexts.get(request.exampleId)
-    if (!text) throw new Error('Pesan tidak ditemukan. Ulangi dari awal.')
-
-
-    const consent = request.allowExternal === true
-    const source = liveSources.get(request.exampleId)
-    const [endpoint, body] = source
-      ? ['/api/check-message', { text, consent, source: source.kind, source_name: source.name }]
-      : isSha256(text)
-      ? ['/api/check-hash', { sha256: text.trim(), consent }]
-      : isUrl(text)
-        ? ['/api/check-url', { url: text.trim(), consent }]
-        : parseHost(text)
-          ? ['/api/check-host', { target: text.trim(), consent }]
-          : ['/api/check-message', { text, consent }]
-
-    let response: Response
-    try {
-      response = await fetch(`${BACKEND_URL}${endpoint}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal,
-      })
-    } catch (failure) {
-      if (signal.aborted) throw failure
-      throw new Error('Layanan pemeriksaan tidak dapat dihubungi. Silakan coba lagi dalam beberapa saat.')
+    if (request.existing) {
+      const combined = appendLiveReport(request.existing, report)
+      return summarizeCase(combined, signal)
     }
-    if (!response.ok) throw new Error('Backend menolak pesan ini. Periksa panjang dan isi pesan.')
-    return await response.json() as CaseReport
+    return report
   },
 
-  async retry(exampleId, report, onUpdate, signal) {
-    if (isLive(exampleId)) throw new Error('Cek ulang belum tersedia untuk pesan live.')
-    return mockAnalysis.retry(exampleId, report, onUpdate, signal)
+  async retry(exampleId, report, onUpdate, signal, onStage, allowExternal) {
+    if (!isLive(exampleId)) return mockAnalysis.retry(exampleId, report, onUpdate, signal)
+    if (!allowExternal || loadChoice() === 'local') throw new Error('Aktifkan kembali cek eksternal di Ketentuan & Privasi sebelum mencoba lagi.')
+    const target = retryMaterial(report, Date.now())
+    if (!target) throw new Error('Belum ada pemeriksaan reputasi yang bisa diulang. Tunggu jeda kuota atau pilih bahan lagi.')
+    const update = await streamReport(target.path, json({ ...target.data, consent: true }), signal, onStage)
+    return summarizeCase(replaceLiveLookup(report, target.artifact, update), signal)
   },
 
-  nextExample(exampleId) {
-    return isLive(exampleId) ? undefined : mockAnalysis.nextExample(exampleId)
+  nextExample(id) {
+    return isLive(id) ? undefined : mockAnalysis.nextExample(id)
   },
 }

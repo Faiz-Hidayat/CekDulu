@@ -51,10 +51,10 @@ def test_tanpa_izin_tidak_memanggil_internet():
     assert result["verdict"] == "INCONCLUSIVE"
 
 
-def test_domain_lama_tidak_ada_temuan():
+def test_domain_lama_hanya_memberi_konteks():
     result = analyze_host("contoh.com", consent=True, get=fake_get(domain_age=2000))
 
-    assert result["verdict"] == "NOT_FLAGGED"
+    assert result["verdict"] == "INCONCLUSIVE"
     assert [c.status for c in result["checks"]] == ["completed", "completed"]
 
 
@@ -82,8 +82,8 @@ def test_ip_tanpa_api_key_abuseipdb(monkeypatch):
     monkeypatch.delenv("ABUSEIPDB_API_KEY", raising=False)
     result = analyze_host("8.8.8.8", consent=True, get=fake_get())
 
-    # AbuseIPDB opsional: tanpa key, hasil tetap NOT_FLAGGED kalau RDAP selesai.
-    assert result["verdict"] == "NOT_FLAGGED"
+    # Metadata RDAP tidak menentukan reputasi alamat IP.
+    assert result["verdict"] == "INCONCLUSIVE"
     assert "NET-CONTOH" in " ".join(result["findings"])
 
 

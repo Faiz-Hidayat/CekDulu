@@ -55,12 +55,13 @@ export function validateDraft(draft: Draft): string | undefined {
 export async function matchExample(draft: Draft, examples: readonly DemoExample[]): Promise<DemoExample | undefined> {
   if (draft.exampleId) return examples.find(({ id }) => id === draft.exampleId)
   if (!draft.file) {
+    if (draft.source) return undefined
     const value = draft.text.trim()
     return examples.find(({ input }) => input.kind === 'text' && input.value === value)
   }
 
   const candidates = examples.filter(({ input }) => input.kind === 'file' && input.size === draft.file?.size && input.digest)
-  if (!draft.file.payload || candidates.length === 0) return undefined
+  if (!draft.file.payload || candidates.length === 0 || !crypto.subtle) return undefined
 
   // The digest only recognizes a bundled fixture. It does not assess arbitrary files.
   const buffer = await crypto.subtle.digest('SHA-256', await draft.file.payload.arrayBuffer())

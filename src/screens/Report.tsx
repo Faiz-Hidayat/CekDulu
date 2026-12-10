@@ -9,6 +9,7 @@ import { artifactIcon, Button, DateLabel, DemoBadge, Icon, InlineNotice, StatusB
 import { WorkspaceHeader } from '../components/Workspace'
 import { ImagePreview } from '../components/ImagePreview'
 import { ArtifactList, CheckList } from './Analyze'
+import { hasQrLookupWithoutConsent, retryMaterial } from '../live/cases'
 
 export interface SavedCase {
   example: DemoExample
@@ -174,25 +175,13 @@ function EvidencePanel({ report }: { report: CaseReport }) {
   )
 }
 
-export function Result({ record, addExample, onAdd, onRetry, onNew, error, onCheckUrl, preview, onIncidentHelp }:
-  { record: SavedCase; addExample?: DemoExample; preview?: File; onAdd: () => void; onRetry: () => void; onNew: () => void; error?: string; onCheckUrl?: (url: string) => void; onIncidentHelp?: () => void }) {
+export function Result({ record, addExample, onAdd, onRetry, onNew, error, preview, onIncidentHelp, externalAllowed, onOpenPolicy }:
+  { record: SavedCase; addExample?: DemoExample; preview?: File; onAdd: () => void; onRetry: () => void; onNew: () => void; error?: string; onIncidentHelp?: () => void; externalAllowed: boolean; onOpenPolicy: () => void }) {
   const { report, example } = record
-  const qrUrl = report.artifacts.find(
-  (artifact) => artifact.kind === 'url'
-)
-
-const canCheckQrUrl =
-  report.mode === 'live' &&
-  report.artifacts.some((artifact) => artifact.kind === 'qr') &&
-  qrUrl !== undefined &&
-  report.checks.some(
-    (check) =>
-      check.id === 'check-url-reputation' &&
-      check.coverage === 'not_checked'
-  )
+  const live = report.mode === 'live'
   const visual = report.verdict ? verdictPresentation[report.verdict] : { label: 'Keamanan belum dinilai', icon: 'unknown' as const, tone: 'process' }
   const artworkState = report.verdict ?? 'UNASSESSED'
-  const retryable = report.checks.filter(({ retryable }) => retryable)
+  const retryable = report.checks.filter((check) => check.retryable || (live && hasQrLookupWithoutConsent(report, check)))
   const nextRetry = Math.min(...retryable.map(({ retryAt }) => retryAt ? Date.parse(retryAt) : 0))
   const [now, setNow] = useState(() => Date.now())
 
@@ -203,10 +192,16 @@ const canCheckQrUrl =
   }, [nextRetry, retryable.length])
 
   const retryWaiting = retryable.length > 0 && nextRetry > now
-  const imageResult = report.artifacts.some(({ imageInfo }) => imageInfo)
+  const retryTarget = live ? retryMaterial(report, retryWaiting ? nextRetry : now) : undefined
+  const imageResult = Boolean(report.imageScope)
   const authenticityOnly = report.imageScope === 'authenticity'
   const authenticityPanel = <MediaAuthenticity artifacts={report.artifacts} preview={preview} wide={imageResult}
     primaryStatus={authenticityOnly ? report.status : undefined} />
+  const evidenceSignals = new Map(report.evidence.map(({ id, signal }) => [id, signal]))
+  const actionPriority = (ids: string[]) => ids.some((id) => evidenceSignals.get(id) === 'strong_flag') ? 2
+    : ids.some((id) => evidenceSignals.get(id) === 'warning') ? 1 : 0
+  const actions = [...report.actions].sort((left, right) => actionPriority(right.evidenceIds) - actionPriority(left.evidenceIds))
+  const actionTexts = [...new Set(actions.map(({ text }) => text))].slice(0, 3)
 
   return (
     <>
@@ -230,11 +225,11 @@ const canCheckQrUrl =
               <img className="verdict-art motion-in" data-verdict={artworkState} src={verdictArtwork[artworkState]} alt="" decoding="async" />
             </div>
             <div className="result-copy">
-              {report.actions.length > 0 && (
+              {actionTexts.length > 0 && (
                 <>
                   <h3 className="motion-in">Yang bisa Anda lakukan</h3>
                   <ul className="result-actions">
-                    {report.actions.map(({ text }) => <li className="motion-in" key={text}><Icon name="arrow" size={18} /><span>{text}</span></li>)}
+                    {actionTexts.map((text) => <li className="motion-in" key={text}><Icon name="arrow" size={18} /><span>{text}</span></li>)}
                   </ul>
                 </>
               )}
@@ -254,10 +249,14 @@ const canCheckQrUrl =
         <section className={`panel screen-panel coverage-panel motion-in${authenticityOnly ? ' workspace-wide' : ''}`} aria-labelledby="coverage-heading">
           <h2 id="coverage-heading">Cakupan pemeriksaan</h2>
           <CheckList report={report} />
-          {retryable.length > 0 && (
+          {retryable.length > 0 && (!live || retryTarget) && (
             <div className="retry-line" aria-live="polite">
-              <Button styleKind="secondary" icon="retry" disabled={retryWaiting} onClick={onRetry}>Ulangi cek yang gagal</Button>
-              {retryWaiting && <span className="small muted">Tunggu jeda kuota simulasi.</span>}
+              {live && !externalAllowed
+                ? <Button styleKind="secondary" onClick={onOpenPolicy}>Aktifkan cek eksternal</Button>
+                : <Button styleKind="secondary" icon="retry" disabled={retryWaiting} onClick={onRetry}>
+                  {live ? 'Periksa ulang reputasi' : 'Ulangi cek yang gagal'}
+                </Button>}
+              {retryWaiting && <span className="small muted">{live ? 'Tunggu hingga jeda kuota berakhir.' : 'Tunggu jeda kuota simulasi.'}</span>}
             </div>
           )}
         </section>
@@ -273,15 +272,7 @@ const canCheckQrUrl =
       {error && <InlineNotice danger>{error}</InlineNotice>}
       <div className="workspace-actions motion-in">
         <div className="action-row report-actions">
-          {canCheckQrUrl && qrUrl && onCheckUrl && (
-            <Button
-              styleKind="secondary"
-              onClick={() => onCheckUrl(qrUrl.displayValue)}
-            >
-              Periksa reputasi URL
-            </Button>
-          )}
-          {report.mode === 'mock' && <Button icon="plus" styleKind="secondary" onClick={onAdd} disabled={!addExample}>Tambah bahan</Button>}
+          <Button icon="plus" styleKind="secondary" onClick={onAdd} disabled={!live && !addExample}>Tambah bahan</Button>
           <Button suffix="arrow" onClick={onNew}>Cek baru</Button>
         </div>
         {report.mode === 'mock' && !addExample && <p className="small muted action-note">Bahan tambahan tersedia pada contoh tangkapan layar lowongan.</p>}

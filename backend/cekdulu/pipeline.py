@@ -4,28 +4,17 @@ Satu alur kasus: tautan yang ditemukan di pesan diperiksa dengan analyzer URL
 yang sama dengan menu "Cek URL", lalu semua bukti diputuskan bersama.
 """
 
-import re
 from dataclasses import replace
 
-from cekdulu.analyzers.message import CHECK_ID, analyze_message, find_links
-from cekdulu.analyzers.url import analyze_url, validate_url
+from cekdulu.analyzers.message import CHECK_ID, analyze_message
+from cekdulu.analyzers.url import analyze_url
+from cekdulu.links import distinct_links, find_links, normalize_link
 from cekdulu.models import COMPLETED, NOT_CHECKED, UNKNOWN, Check, Evidence, LinkResult, Report
 from cekdulu.policy import decide_verdict, summarize
+from cekdulu.progress import progress
 
 URL_CHECK_ID = "check-url-reputation"
 MAX_LINKS = 5   # batasi panggilan ke penyedia per pesan
-
-
-def normalize_link(link):
-    """Ubah tautan dari pesan jadi URL yang bisa diperiksa. None kalau tidak valid.
-
-    Bentuk "contoh[.]com" dikembalikan jadi "contoh.com". Tautan tanpa skema
-    dianggap https:// (tautan TIDAK dibuka; ini hanya untuk lookup reputasi).
-    """
-    url = link.replace("[.]", ".")
-    if not re.match(r"https?://", url, re.IGNORECASE):
-        url = "https://" + url
-    return url if validate_url(url) else None
 
 
 def check_link(number, link, consent):
@@ -77,7 +66,7 @@ def check_link(number, link, consent):
     return LinkResult(artifact_id, link, result["verdict"]), checks, evidence
 
 
-def check_message(text: str, consent: bool = False) -> Report:
+def check_message(text: str, consent: bool = False, *, extra_links=()) -> Report:
     text = text.strip()
     if not text:
         raise ValueError("Pesan kosong. Masukkan teks yang ingin diperiksa.")
@@ -89,15 +78,19 @@ def check_message(text: str, consent: bool = False) -> Report:
     )
     checks = [context_check]
     evidence = analyze_message(text)
+    progress("Konteks pesan diperiksa", CHECK_ID, COMPLETED)
 
     # 2. Setiap tautan diperiksa: ciri lokal selalu, reputasi hanya dengan izin.
-    links = find_links(text)
+    links = distinct_links([*extra_links, *find_links(text)])
     link_results = []
     for number, link in enumerate(links[:MAX_LINKS], start=1):
         link_result, link_checks, link_evidence = check_link(number, link, consent)
         link_results.append(link_result)
         checks.extend(link_checks)
         evidence.extend(link_evidence)
+        reputation = next((check for check in link_checks if check.id == f"{URL_CHECK_ID}-{number}"), None)
+        if reputation:
+            progress(f"Cakupan tautan {number} tercatat", reputation.id, reputation.status)
 
     if len(links) > MAX_LINKS:
         skipped = Check(

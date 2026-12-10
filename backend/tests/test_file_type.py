@@ -4,7 +4,7 @@ import zipfile
 
 from cekdulu.analyzers.file import analyze_file, detect_file_type
 
-CLEAN = {"status": "completed", "malicious": 0, "suspicious": 0, "harmless": 0, "undetected": 60}
+CLEAN = {"status": "completed", "malicious": 0, "suspicious": 0, "harmless": 10, "undetected": 50}
 
 
 def write(tmp_path, name, data):

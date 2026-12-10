@@ -9,13 +9,13 @@ import hashlib
 import re
 import zipfile
 
-from cekdulu.reputation import check_file_reputation, check_opentip, opentip_finding
+from cekdulu.reputation import check_file_reputation, check_opentip, opentip_check, virustotal_finding
 from cekdulu.analyzers.apk import analyze_apk
+from cekdulu.progress import progress
 
 from cekdulu.models import (
     Check, Evidence,
-    COMPLETED, NOT_CHECKED, FAILED, RATE_LIMITED,
-    WARNING, STRONG_FLAG, NO_FLAG, UNKNOWN
+    COMPLETED, NOT_CHECKED, WARNING, UNKNOWN,
 )
 from cekdulu.policy import decide_verdict
 
@@ -128,6 +128,7 @@ def type_evidence(file_type, filename):
 def analyze_hash(sha256, consent=False):
     """Cek reputasi satu hash SHA-256. Dipakai untuk hash yang ditempel maupun hasil hitung file."""
     sha256 = sha256.strip().lower()
+    progress("SHA-256 siap diperiksa", "check-file-hash", COMPLETED)
     reputation = check_file_reputation(sha256, consent)
 
     checks = [
@@ -145,76 +146,24 @@ def analyze_hash(sha256, consent=False):
         )
     ]
 
-    evidence = []
-
-    if reputation["status"] == "completed":
-        malicious = reputation["malicious"]
-        suspicious = reputation["suspicious"]
-        harmless = reputation["harmless"]
-        undetected = reputation["undetected"]
-
-        if malicious >= 3:
-            signal = STRONG_FLAG
-            finding = (
-                f"{malicious} layanan keamanan "
-                "menandai file sebagai berbahaya."
-            )
-
-        elif malicious > 0 or suspicious > 0:
-            signal = WARNING
-            finding = (
-                f"{malicious} deteksi berbahaya dan "
-                f"{suspicious} deteksi mencurigakan ditemukan."
-            )
-
-        elif harmless > 0 or undetected > 0:
-            signal = NO_FLAG
-            finding = (
-                "Tidak ditemukan indikasi berbahaya "
-                "dalam laporan VirusTotal."
-            )
-
-        else:
-            signal = UNKNOWN
-            finding = "Data reputasi file belum cukup."
-
-        if signal != UNKNOWN:
-            checks[1].status = COMPLETED
-
-    else:
-        signal = UNKNOWN
-        finding = reputation["reason"]
-
-        if reputation["status"] == "error":
-            checks[1].status = FAILED
-        elif reputation["status"] == "rate_limited":
-            checks[1].status = RATE_LIMITED
-
-    evidence.append(
-        Evidence(
-            "file-reputation",
-            "check-file-reputation",
-            signal,
-            finding
-        )
-    )
+    signal, finding = virustotal_finding(checks[1], reputation, "file")
+    evidence = [Evidence("file-reputation", "check-file-reputation", signal, finding)]
 
     # Penyedia kedua (opsional): Kaspersky OpenTIP, hanya hash yang dikirim.
     opentip = check_opentip("hash", sha256, consent)
-    signal, status, finding, limitations = opentip_finding(opentip, "file")
-    checks.append(Check(
-        "check-file-opentip", "Reputasi file (Kaspersky OpenTIP)", False, status,
-        source="Kaspersky OpenTIP", method="lookup",
-        reason="" if status == COMPLETED else finding,
-    ))
-    evidence.append(Evidence("file-opentip", "check-file-opentip", signal, finding, limitations=limitations))
+    secondary = Check("check-file-opentip", "Reputasi file (Kaspersky OpenTIP)", False,
+                      source="Kaspersky OpenTIP", method="lookup")
+    secondary_signal, secondary_finding, limitations = opentip_check(secondary, opentip, "file")
+    checks.append(secondary)
+    evidence.append(Evidence("file-opentip", "check-file-opentip", secondary_signal, secondary_finding, limitations=limitations))
+    progress("Cakupan reputasi file tercatat", checks[1].id, checks[1].status)
 
     verdict = decide_verdict(checks, evidence)
 
     return {
         "sha256": sha256,
         "verdict": verdict,
-        "findings": [finding],
+        "findings": [finding, secondary_finding],
         "reputation": reputation,
         "checks": checks,
         "evidence": evidence
@@ -222,9 +171,11 @@ def analyze_hash(sha256, consent=False):
 
 
 def analyze_file(file_path, consent=False, filename=""):
-    result = analyze_hash(calculate_sha256(file_path), consent)
-
+    progress("Membaca tipe file", "check-file-type")
     file_type = detect_file_type(file_path)
+    progress("Tipe file diperiksa", "check-file-type", COMPLETED)
+    progress("Menghitung SHA-256", "check-file-hash")
+    result = analyze_hash(calculate_sha256(file_path), consent)
     signal, finding, limitations = type_evidence(file_type, filename)
     result["checks"].append(Check("check-file-type", "Deteksi tipe file", True, COMPLETED))
     result["evidence"].insert(0, Evidence("file-type", "check-file-type", signal, finding, limitations=limitations))
@@ -232,12 +183,14 @@ def analyze_file(file_path, consent=False, filename=""):
     result["file_type"] = file_type
 
     # APK: baca izin dari AndroidManifest.xml secara statis (tidak dipasang/dijalankan).
-    if file_type == "apk":
+    if file_type == "apk" or filename.lower().endswith(".apk"):
+        progress("Membaca manifest Android", "check-apk-manifest")
         check, item, meta = analyze_apk(file_path)
         result["checks"].append(check)
         result["evidence"].insert(1, item)
         result["findings"].insert(1, item.finding)
         result["apk"] = meta
+        progress("Cakupan manifest Android tercatat", check.id, check.status)
 
     result["verdict"] = decide_verdict(result["checks"], result["evidence"])
     return result

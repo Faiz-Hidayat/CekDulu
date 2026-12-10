@@ -40,9 +40,10 @@ interface HomeProps {
   onOpenPolicy: () => void
   /** Baca teks dari gambar terlampir dengan OCR lokal (hanya untuk file nyata, bukan contoh). */
   onExtractText?: () => void
+  onCancelAdding?: () => void
 }
 
-export function Home({ draft, activeTool, examples, inputRef, error, recoverWithExample, busy, onDraft, onExample, onTool, onSubmit, choice, onChoose, onOpenPolicy, onExtractText }: HomeProps) {
+export function Home({ draft, activeTool, examples, inputRef, error, recoverWithExample, busy, onDraft, onExample, onTool, onSubmit, choice, onChoose, onOpenPolicy, onExtractText, onCancelAdding }: HomeProps) {
   const fileRef = useRef<HTMLInputElement>(null)
   const exampleRef = useRef<HTMLButtonElement>(null)
   const [exampleOpen, setExampleOpen] = useState(false)
@@ -78,10 +79,12 @@ export function Home({ draft, activeTool, examples, inputRef, error, recoverWith
     <>
       <header className="home-hero">
         <h1 tabIndex={-1}>
-          <span className="hero-line"><span className="motion-in">Sebelum klik,</span></span>{' '}
-          <span className="hero-line"><em className="motion-in">cek dulu.</em></span>
+          {onCancelAdding ? 'Tambah bahan' : <>
+            <span className="hero-line"><span className="motion-in">Sebelum klik,</span></span>{' '}
+            <span className="hero-line"><em className="motion-in">cek dulu.</em></span>
+          </>}
         </h1>
-        <p className="motion-in">Periksa pesan, tautan, QR, atau file yang meragukan sebelum Anda bertindak.</p>
+        <p className="motion-in">{onCancelAdding ? 'Periksa bahan tambahan dan gabungkan hasilnya dengan kasus ini.' : 'Periksa pesan, tautan, QR, atau file yang meragukan sebelum Anda bertindak.'}</p>
       </header>
 
       <div className="check-stage motion-in">
@@ -89,7 +92,7 @@ export function Home({ draft, activeTool, examples, inputRef, error, recoverWith
           <img src={scanBackdrop} alt="" width={1440} height={960} decoding="async" />
         </div>
         <div className="stage-workspace">
-          <section className="example-strip" aria-labelledby="demo-label">
+          {!onCancelAdding && <section className="example-strip" aria-labelledby="demo-label">
             <div className="example-heading motion-in">
               <span className="tile-icon"><Icon name="flask" /></span>
               <div>
@@ -130,7 +133,7 @@ export function Home({ draft, activeTool, examples, inputRef, error, recoverWith
                 )}
               </LayoutReveal>
             </div>
-          </section>
+          </section>}
 
           <form className="entry-panel" onSubmit={onSubmit} noValidate
             onDragOver={(event) => {
@@ -154,7 +157,8 @@ export function Home({ draft, activeTool, examples, inputRef, error, recoverWith
                 ref={inputRef} id="check-input" className="text-input" rows={3} maxLength={4000}
                 placeholder={placeholder}
                 value={draft.text} onChange={(event) => onDraft({ text: event.target.value, source: event.target.value ? draft.source : undefined })}
-                aria-invalid={error && !draft.file ? true : undefined} aria-describedby={error ? 'demo-hint draft-error' : 'demo-hint'}
+                aria-invalid={error && !draft.file ? true : undefined}
+                aria-describedby={error ? 'draft-error' : onCancelAdding ? undefined : 'demo-hint'}
               />
               <span className="input-prompts" aria-hidden="true">
                 {inputHints.map(({ id, hint }) => <span key={id} data-active={id === activeHint}>{hint}</span>)}
@@ -206,7 +210,9 @@ export function Home({ draft, activeTool, examples, inputRef, error, recoverWith
             </div>
 
             <div className="entry-actions motion-in">
-              <span className="local-note"><Icon name="lock" size={17} /> Data simulasi tetap di perangkat.</span>
+              {onCancelAdding
+                ? <Button styleKind="quiet" icon="back" onClick={onCancelAdding}>Kembali ke hasil</Button>
+                : <span className="local-note"><Icon name="lock" size={17} /> Data simulasi tetap di perangkat.</span>}
               <Button type="submit" suffix="arrow" disabled={busy}>{busy ? 'Menyiapkan pemeriksaan…' : 'Tinjau pemeriksaan'}</Button>
             </div>
           </form>

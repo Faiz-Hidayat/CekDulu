@@ -573,12 +573,13 @@ dd { margin: 0; color: var(--muted); }
 
 @media (max-width: 599px) {
   .main-nav { flex-wrap: wrap; }
-  .main-nav button { padding-inline: clamp(6px, 2.4vw, 10px); white-space: nowrap; }
-  main[data-view="home"] { padding-top: 24px; }
-  .home-hero { margin-bottom: 22px; }
+  .main-nav button { padding-inline: 5px; white-space: nowrap; }
+  .main-nav-password-prefix { display: none; }
+  main[data-view="home"] { padding-top: 14px; }
+  .home-hero { margin-bottom: 16px; }
   .home-hero h1 { font-size: clamp(2.4rem, 10.5vw, 3rem); }
   .home-hero p { margin-top: 10px; }
-  .check-stage { padding-top: 20px; }
+  .check-stage { padding-top: 16px; }
   .example-strip { padding-block: 12px; }
 }
 

@@ -14,18 +14,19 @@ Aturan dari docs/API_RESEARCH.md:
 
 import ipaddress
 import os
-import re
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 import requests
 
+from cekdulu.links import is_public_host, parse_host
 from cekdulu.models import (
     Check, Evidence,
-    COMPLETED, FAILED, NOT_CHECKED,
+    COMPLETED, FAILED, INCONCLUSIVE, NOT_CHECKED, NOT_FLAGGED, RATE_LIMITED,
     WARNING, NO_FLAG, UNKNOWN,
 )
 from cekdulu.policy import decide_verdict, summarize
+from cekdulu.progress import progress, timeout_for
 
 DOH_URL = "https://cloudflare-dns.com/dns-query"
 RDAP_URL = "https://rdap.org"
@@ -33,11 +34,6 @@ ABUSEIPDB_URL = "https://api.abuseipdb.com/api/v2/check"
 
 NEW_DOMAIN_DAYS = 30        # domain lebih muda dari ini dianggap "baru"
 ABUSE_SCORE_WARNING = 50    # skor AbuseIPDB (0-100) mulai dianggap mencurigakan
-
-DOMAIN_PATTERN = re.compile(
-    r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$"
-)
-
 
 # --- Langkah 1: mengenali masukan -------------------------------------------
 def parse_target(raw):
@@ -61,66 +57,63 @@ def parse_target(raw):
 
     if not host:
         return None
-    host = host.strip("[]").rstrip(".").lower()
-
-    try:
-        return "ip", str(ipaddress.ip_address(host))
-    except ValueError:
-        pass
-
-    try:
-        host = host.encode("idna").decode("ascii")   # domain berhuruf non-latin
-    except UnicodeError:
-        return None
-
-    if DOMAIN_PATTERN.match(host):
-        return "domain", host
-    return None
+    return parse_host(host.strip("[]"))
 
 
 # --- Langkah 2: pengambil data (bisa diganti saat tes) ----------------------
 def http_get(url, headers=None, params=None):
     """Satu-satunya tempat yang benar-benar memanggil internet. Return (status, json)."""
-    response = requests.get(url, headers=headers, params=params, timeout=10)
     try:
+        response = requests.get(
+            url, headers=headers, params=params, timeout=timeout_for(8),
+            allow_redirects=url.startswith(RDAP_URL + "/"),
+        )
         return response.status_code, response.json()
-    except ValueError:
-        return response.status_code, None
+    except (requests.RequestException, ValueError):
+        return 0, None
 
 
 def lookup_dns(domain, get=http_get):
-    addresses = []
-    nxdomain = False
+    addresses = set()
+    failed = False
 
     for record_type in ("A", "AAAA"):
+        progress(f"Meminta catatan DNS {record_type}", "check-host-dns")
         status, data = get(
             DOH_URL,
             headers={"accept": "application/dns-json"},
             params={"name": domain, "type": record_type},
         )
-        if status != 200 or not isinstance(data, dict):
-            return {"status": "error", "reason": "Layanan DNS tidak merespons."}
-
-        if data.get("Status") == 3:
-            nxdomain = True
-        for answer in data.get("Answer", []):
-            if answer.get("type") in (1, 28):     # 1 = A, 28 = AAAA
-                addresses.append(answer["data"])
-
-    return {"status": "completed", "addresses": addresses, "nxdomain": nxdomain}
+        if status != 200 or not isinstance(data, dict) or data.get("Status") not in (0, 3):
+            failed = True
+            continue
+        answers = data.get("Answer", [])
+        if not isinstance(answers, list):
+            failed = True
+            continue
+        for answer in answers:
+            if isinstance(answer, dict) and answer.get("type") in (1, 28):
+                try:
+                    addresses.add(str(ipaddress.ip_address(answer.get("data"))))
+                except (TypeError, ValueError):
+                    failed = True
+    return {"status": "error" if failed else "completed", "addresses": sorted(addresses)}
 
 
 def _event_date(events, action):
+    if not isinstance(events, list):
+        return None
     for event in events:
-        if event.get("eventAction") == action:
+        if isinstance(event, dict) and event.get("eventAction") == action:
             try:
                 return datetime.fromisoformat(event["eventDate"].replace("Z", "+00:00"))
-            except (KeyError, ValueError):
+            except (AttributeError, KeyError, TypeError, ValueError):
                 return None
     return None
 
 
 def lookup_rdap_domain(domain, get=http_get):
+    progress("Mencari tanggal pendaftaran domain di RDAP", "check-host-rdap")
     status, data = get(f"{RDAP_URL}/domain/{domain}")
     if status == 404:
         return {"status": "not_found", "reason": "Data pendaftaran domain tidak ditemukan."}
@@ -138,6 +131,7 @@ def lookup_rdap_domain(domain, get=http_get):
 
 
 def lookup_rdap_ip(ip, get=http_get):
+    progress("Mencari data blok IP di RDAP", "check-host-rdap")
     status, data = get(f"{RDAP_URL}/ip/{ip}")
     if status == 404:
         return {"status": "not_found", "reason": "Data blok IP tidak ditemukan."}
@@ -147,8 +141,8 @@ def lookup_rdap_ip(ip, get=http_get):
     # Sengaja hanya nama jaringan dan negara. Nama organisasi/pemilik tidak diambil.
     return {
         "status": "completed",
-        "network": data.get("name"),
-        "country": data.get("country"),
+        "network": data["name"][:120] if isinstance(data.get("name"), str) else "",
+        "country": data["country"][:3] if isinstance(data.get("country"), str) else "",
     }
 
 
@@ -157,26 +151,29 @@ def lookup_abuseipdb(ip, get=http_get):
     if not api_key:
         return {"status": "not_checked", "reason": "API key AbuseIPDB belum tersedia."}
 
+    progress("Memeriksa reputasi IP di AbuseIPDB", "check-host-abuseipdb")
     status, data = get(
         ABUSEIPDB_URL,
         headers={"Key": api_key, "Accept": "application/json"},
         params={"ipAddress": ip, "maxAgeInDays": 90},
     )
-    if status != 200 or not isinstance(data, dict) or "data" not in data:
+    if status == 429:
+        return {"status": "rate_limited", "reason": "Kuota AbuseIPDB tercapai. Coba lagi setelah jeda."}
+    record = data.get("data") if isinstance(data, dict) else None
+    if status != 200 or not isinstance(record, dict):
         return {"status": "error", "reason": f"AbuseIPDB error: {status}"}
 
+    score, reports = record.get("abuseConfidenceScore"), record.get("totalReports")
+    if type(score) is not int or not 0 <= score <= 100 or type(reports) is not int or reports < 0:
+        return {"status": "error", "reason": "Data reputasi AbuseIPDB tidak lengkap."}
     return {
         "status": "completed",
-        "score": data["data"].get("abuseConfidenceScore", 0),
-        "reports": data["data"].get("totalReports", 0),
+        "score": score,
+        "reports": reports,
     }
 
 
 # --- Langkah 3: gabungkan jadi verdict --------------------------------------
-def _is_public_ip(ip):
-    return ipaddress.ip_address(ip).is_global
-
-
 def analyze_host(raw, consent=False, get=http_get):
     parsed = parse_target(raw)
     if parsed is None:
@@ -198,13 +195,13 @@ def analyze_host(raw, consent=False, get=http_get):
         checks = [dns_check, rdap_check]
     else:
         rdap_check = Check("check-host-rdap", "Data blok IP (RDAP)", True)
-        abuse_check = Check("check-host-abuseipdb", "Reputasi IP (AbuseIPDB)", False)
+        abuse_check = Check("check-host-abuseipdb", "Reputasi IP (AbuseIPDB)", True)
         checks = [rdap_check, abuse_check]
 
     # Tanpa izin atau IP lokal: tidak ada yang dikirim ke luar.
     skip_reason = ""
-    if kind == "ip" and not _is_public_ip(target):
-        skip_reason = "Alamat IP ini privat atau lokal, jadi tidak diperiksa ke layanan luar."
+    if not is_public_host(target):
+        skip_reason = "Alamat ini privat atau lokal, jadi tidak diperiksa ke layanan luar."
     elif not consent:
         skip_reason = "Pengguna belum memberikan izin untuk memeriksa ke layanan luar."
 
@@ -217,38 +214,56 @@ def analyze_host(raw, consent=False, get=http_get):
         if dns["status"] == "completed":
             dns_check.status = COMPLETED
             if dns["addresses"]:
-                add(dns_check, NO_FLAG, f"Domain terhubung ke {len(dns['addresses'])} alamat IP.")
+                add(dns_check, UNKNOWN, f"Domain terhubung ke {len(dns['addresses'])} alamat IP.")
             else:
+                dns_check.coverage = "no_data"
+                dns_check.reason = "DNS tidak mengembalikan alamat IP."
                 add(dns_check, UNKNOWN, "Domain tidak punya alamat IP yang dapat ditemukan di DNS.")
         else:
             dns_check.status = FAILED
-            add(dns_check, UNKNOWN, dns["reason"])
+            dns_check.reason = "Sebagian permintaan DNS tidak dapat diselesaikan."
+            add(dns_check, UNKNOWN, dns_check.reason)
+            if dns["addresses"]:
+                add(dns_check, UNKNOWN, f"{len(dns['addresses'])} alamat IP sempat ditemukan.")
 
+        progress("Cakupan DNS tercatat", dns_check.id, dns_check.status)
         rdap = lookup_rdap_domain(target, get)
         if rdap["status"] == "completed":
             rdap_check.status = COMPLETED
             age = rdap["age_days"]
             if age is None:
+                rdap_check.coverage = "no_data"
+                rdap_check.reason = "Tanggal pendaftaran domain tidak tersedia."
                 add(rdap_check, UNKNOWN, "Tanggal pendaftaran domain tidak tersedia.")
-            elif age < NEW_DOMAIN_DAYS:
+            elif 0 <= age < NEW_DOMAIN_DAYS:
                 add(rdap_check, WARNING, f"Domain baru terdaftar {age} hari lalu.",
                     ["Domain baru tidak otomatis berbahaya; ini hanya tanda untuk berhati-hati."])
             else:
-                add(rdap_check, NO_FLAG, f"Domain sudah terdaftar sekitar {age} hari.")
+                add(rdap_check, UNKNOWN, f"Usia pendaftaran domain sekitar {age} hari.")
         else:
             rdap_check.status = FAILED if rdap["status"] == "error" else NOT_CHECKED
+            rdap_check.reason = rdap["reason"]
+            if rdap["status"] == "not_found":
+                rdap_check.coverage = "no_data"
             add(rdap_check, UNKNOWN, rdap["reason"])
     else:
         rdap = lookup_rdap_ip(target, get)
         if rdap["status"] == "completed":
             rdap_check.status = COMPLETED
             parts = [p for p in (rdap.get("network"), rdap.get("country")) if p]
-            add(rdap_check, NO_FLAG, "Blok IP: " + (", ".join(parts) if parts else "data terbatas") + ".",
+            if not parts:
+                rdap_check.coverage = "no_data"
+                rdap_check.reason = "Informasi blok IP tidak tersedia."
+            add(rdap_check, UNKNOWN, "Blok IP: " + (", ".join(parts) if parts else "data terbatas") + ".",
                 ["Metadata kontekstual; bukan identitas pemilik IP."])
         else:
             rdap_check.status = FAILED if rdap["status"] == "error" else NOT_CHECKED
+            rdap_check.reason = rdap["reason"]
+            if rdap["status"] == "not_found":
+                rdap_check.coverage = "no_data"
             add(rdap_check, UNKNOWN, rdap["reason"])
 
+        progress("Cakupan pendaftaran IP tercatat", rdap_check.id, rdap_check.status)
         abuse = lookup_abuseipdb(target, get)
         if abuse["status"] == "completed":
             abuse_check.status = COMPLETED
@@ -260,14 +275,19 @@ def analyze_host(raw, consent=False, get=http_get):
                 add(abuse_check, NO_FLAG,
                     f"AbuseIPDB mencatat skor penyalahgunaan {abuse['score']}/100.")
         else:
-            abuse_check.status = FAILED if abuse["status"] == "error" else NOT_CHECKED
+            abuse_check.status = {"error": FAILED, "rate_limited": RATE_LIMITED}.get(abuse["status"], NOT_CHECKED)
+            abuse_check.reason = abuse["reason"]
             add(abuse_check, UNKNOWN, abuse["reason"])
 
     verdict = decide_verdict(checks, evidence)
+    summary = summarize(verdict, evidence)
+    if kind == "domain" and verdict == NOT_FLAGGED:
+        verdict = INCONCLUSIVE
+        summary = "Konteks domain ditemukan. Gunakan cek URL lengkap untuk menilai reputasi tautan."
 
     return {
         "verdict": verdict,
-        "summary": summarize(verdict, evidence),
+        "summary": summary,
         "target": {"kind": kind, "value": target},
         "findings": findings,
         "checks": checks,

@@ -11,6 +11,7 @@ Modul ini TIDAK membuka link apa pun. Link hanya dicatat sebagai teks.
 
 import re
 
+from cekdulu.links import find_links
 from cekdulu.models import STRONG_FLAG, WARNING, Evidence
 
 CHECK_ID = "check-message-context"
@@ -29,8 +30,9 @@ RULES = [
     (
         "file-apk",
         STRONG_FLAG,
-        "Pesan mengajak membuka file .apk. Modus ini sering dipakai untuk mencuri data HP.",
-        r"\S+\.apk\b",
+        "Pesan mengarahkan penerima untuk membuka atau memasang aplikasi .apk.",
+        r"\b(?:buka(?:lah)?|pasang(?:lah)?|instal(?:l|lah)?|unduh(?:lah)?|download|klik)"
+        r"\s+(?:[\w-]+\s+){0,3}[^\s<>]+\.apk\b",
     ),
     (
         "minta-transfer",
@@ -78,24 +80,6 @@ RULES = [
     ),
 ]
 
-# Pola sederhana untuk menemukan link. Juga menangkap bentuk "aman" seperti
-# contoh[.]com yang dipakai di fixture demo.
-LINK_PATTERN = re.compile(
-    r"(https?://\S+|\b[\w-]+(\.|\[\.\])(com|id|co\.id|net|org|example|xyz|info|ly)(/\S*)?)",
-    re.IGNORECASE,
-)
-
-
-def find_links(text: str) -> list[str]:
-    """Kembalikan daftar link yang muncul di teks (tanpa duplikat, urutan tetap)."""
-    links = []
-    for match in LINK_PATTERN.finditer(text):
-        link = match.group(0).rstrip(".,!?)")
-        if link not in links:
-            links.append(link)
-    return links
-
-
 def snippet(text: str, start: int, end: int, padding: int = 25) -> str:
     """Ambil potongan teks di sekitar kata yang cocok, supaya kutipannya bermakna."""
     left = max(0, start - padding)
@@ -112,7 +96,7 @@ def is_negated(text: str, start: int) -> bool:
     Pesan resmi bank justru sering berisi larangan seperti itu, jadi tidak boleh
     dianggap permintaan.
     """
-    before = text[max(0, start - 20):start].lower()
+    before = re.split(r"[.!?;\n]", text[max(0, start - 40):start].lower())[-1]
     return re.search(r"\b(jangan|tidak\s+pernah|dilarang)\b", before) is not None
 
 

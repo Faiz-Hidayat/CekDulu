@@ -7,7 +7,7 @@ from cekdulu.analyzers.file import analyze_hash, is_sha256
 from cekdulu.report_json import to_hash_case_report
 
 EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-CLEAN = {"status": "completed", "malicious": 0, "suspicious": 0, "harmless": 0, "undetected": 60}
+CLEAN = {"status": "completed", "malicious": 0, "suspicious": 0, "harmless": 10, "undetected": 50}
 
 
 def test_is_sha256():
@@ -31,6 +31,16 @@ def test_hash_dengan_reputasi_bersih_not_flagged(monkeypatch):
     assert data["verdict"] == "NOT_FLAGGED"
     assert data["status"] == "completed"
     assert data["artifacts"][0]["displayValue"] == EMPTY_SHA256   # dinormalkan huruf kecil
+
+
+def test_hash_undetected_saja_tidak_menyimpulkan_reputasi(monkeypatch):
+    monkeypatch.setattr("cekdulu.analyzers.file.check_file_reputation",
+                        lambda *_: {**CLEAN, "harmless": 0})
+    report = to_hash_case_report(analyze_hash(EMPTY_SHA256, consent=True))
+    reputation = next(check for check in report["checks"] if check["id"] == "check-file-reputation")
+    assert reputation["status"] == "completed"
+    assert reputation["coverage"] == "no_data"
+    assert report["verdict"] == "INCONCLUSIVE"
 
 
 def test_endpoint_hash_menolak_format_salah():

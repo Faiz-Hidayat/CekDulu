@@ -13,7 +13,7 @@ Proyek kelompok DDP1 (Dasar-Dasar Pemrograman 1). Logika inti (validasi, ekstrak
 | Cek pesan | Aturan regex transparan + kutipan bagian pesan yang jadi bukti; tautan di pesan ikut diperiksa | Live (lokal) |
 | Baca teks tangkapan layar | OCR lokal (RapidOCR) di server CekDulu. Teks hasil baca bisa dikoreksi, lalu diperiksa seperti pesan. Asal bukti tercatat: Tangkapan layar → Teks → Tautan | Live (lokal) |
 | Cek URL | Ciri URL lokal (IP, `@`, punycode, penyingkat) + reputasi VirusTotal dan Kaspersky OpenTIP | Live, reputasi perlu persetujuan + kunci |
-| Cek QR | Dekode lokal dengan OpenCV; isi berupa URL masuk ke cek URL yang sama | Live (lokal) |
+| Cek QR | Dekode lokal dengan OpenCV, konfirmasi tujuan di Tinjau, lalu gunakan alur reputasi yang sama untuk URL | Live (lokal) |
 | Cek file & hash | SHA-256 dihitung lokal; hanya hash yang dikirim ke VirusTotal dan Kaspersky OpenTIP | Live, reputasi perlu persetujuan + kunci |
 | Metadata APK | `AndroidManifest.xml` dibaca statis tanpa memasang aplikasi: paket, versi, dan izin. Izin SMS, aksesibilitas, notifikasi, overlay, atau admin perangkat ditandai peringatan, tanpa klaim malware | Live (lokal) |
 | Email `.eml` | Header pengirim (Reply-To beda domain, nama yang memuat alamat lain, email gratis yang mengaku lembaga), SPF/DKIM/DMARC dari `Authentication-Results`, teks tautan vs tujuannya, lampiran (SHA-256 lokal, jenis berisiko), dan isi lewat cek pesan | Live (lokal); reputasi tautan perlu persetujuan + kunci |
@@ -66,7 +66,7 @@ Status proses (`completed`, `partial`, `failed`, …) disimpan terpisah dari ver
 - Halaman **Darurat** tidak menyimpan pilihan dan tidak melapor atas nama pengguna. Nomor bank sengaja tidak dicantumkan agar pengguna memakai nomor di kartu atau aplikasi resmi.
 - Pengiriman ke pihak ketiga (VirusTotal, Kaspersky OpenTIP, Sightengine, DNS/RDAP, AbuseIPDB, HIBP) memerlukan **persetujuan eksplisit sekali** lewat checkbox di halaman input, yang menautkan ke halaman lengkap **Ketentuan & Privasi** (juga di menu *Privasi*). Halaman itu menjelaskan data apa yang dikirim, ke siapa, dan siapa yang bisa melihatnya. Setelah setuju, tidak ada lagi checkbox izin di setiap cek; tahap Tinjau tetap menyebut layanan yang dipakai.
 - Pilihan bisa diubah kapan pun. Tanpa persetujuan, hanya cek lokal yang berjalan dan hasilnya jujur (`INCONCLUSIVE` bila bukti belum cukup). Pilihan disimpan di `localStorage` browser dan diminta ulang bila daftar penerima berubah.
-- URL yang memuat token/OTP/sesi (`?token=`, `?otp=`, `?code=`, dll.) **tidak pernah dikirim** keluar walau cek eksternal aktif.
+- URL privat dan alamat yang memuat bagian sensitif atau parameter yang belum dikenali tetap diperiksa secara lokal. Tahap Tinjau menampilkan alamat yang disamarkan dan alasan pembatasannya.
 - Password tidak pernah dikirim ke server CekDulu.
 - Kunci API hanya disimpan di `backend/.env`, yang diabaikan git.
 
@@ -92,6 +92,8 @@ npm run dev
 ```
 
 Buka <http://127.0.0.1:5173>.
+
+Setelah hasil live terbuka, gunakan **Tambah bahan** untuk menyimpan hasil lanjutan di kasus yang sama. Untuk lookup yang gagal atau tertunda kuota, **Periksa ulang reputasi** muncul saat bahan yang diperlukan masih tersedia. Riwayat live menyimpan rincian yang sudah disamarkan.
 
 ### Kunci API (opsional)
 
@@ -127,27 +129,27 @@ Semua tes berjalan **offline**. Panggilan ke VirusTotal, Kaspersky OpenTIP, DNS,
 npm run build
 ```
 
-Perintah ini menjalankan typecheck TypeScript lalu build produksi. Setiap push dan pull request menjalankan tes backend serta typecheck dan build frontend di GitHub Actions ([ci.yml](.github/workflows/ci.yml)). Untuk menguji mode demo dengan [Playwright](scripts/verify-prototype.py), jalankan frontend lalu jalankan perintah berikut dari root repo.
+Perintah ini menjalankan typecheck TypeScript lalu build produksi. GitHub Actions menjalankan pytest, build, dan Playwright. Dari root repo, jalankan perintah ini untuk menguji browser dengan FastAPI asli dan respons penyedia sintetis. Skrip menyalakan server loopback sementara dan menggunakan konfigurasi tesnya sendiri. [Alur pengujian](.github/workflows/ci.yml) · [Skrip end-to-end](scripts/verify-live.py)
 
 ```bash
-python3 -m pip install playwright
+python3 -m pip install -r backend/requirements.txt playwright
 python3 -m playwright install chromium
-python3 scripts/verify-prototype.py
+python3 scripts/verify-live.py --demo
 ```
 
-Jika frontend berjalan di port lain, atur `CEKDULU_PREVIEW_URL` ke alamat lokalnya. Tes mode demo tidak memerlukan backend atau kunci API.
+Untuk menguji mode demo saja pada frontend yang sudah berjalan, gunakan `python3 scripts/verify-prototype.py`. Jika memakai port alternatif, atur `CEKDULU_PREVIEW_URL` ke alamat lokal frontend.
 
 ## Keterbatasan
 
 - Deteksi pesan berbasis aturan kata kunci, bisa keliru pada konteks yang tidak biasa. Misalnya "transfer ke rekening resmi" tetap ditandai.
-- Reputasi dari dua penyedia: VirusTotal (wajib untuk verdict `NOT_FLAGGED`) dan Kaspersky OpenTIP (pelengkap; zona merah/oranye tetap menaikkan verdict). Kalau URL atau hash belum ada di database, hasilnya `INCONCLUSIVE`, bukan aman.
-- Kaspersky menolak sebagian bentuk URL populer; saat itu yang dinilai adalah domainnya dan hal ini dicatat di bukti.
+- Reputasi memakai VirusTotal sebagai cek wajib dan Kaspersky OpenTIP sebagai pelengkap. Respons tanpa temuan yang dapat dinilai, termasuk kumpulan hasil VirusTotal yang hanya berisi `undetected`, menghasilkan `INCONCLUSIVE` bila tidak ada bukti lain.
+- Jika OpenTIP hanya mengembalikan reputasi domain, bukti menyebut domain dan temuan itu dipakai sebagai peringatan kontekstual.
 - OCR bisa salah membaca huruf, angka, atau tautan, terutama pada gambar buram. Karena itu teks ditampilkan dulu untuk dikoreksi.
 - Metadata APK hanya berasal dari manifest. Izin menunjukkan kemampuan, bukan bukti niat jahat, dan manifest yang sengaja dirusak bisa gagal dibaca (hasil `INCONCLUSIVE`).
 - Header email bisa dipalsukan. SPF/DKIM/DMARC hanya dibaca dari header `Authentication-Results` teratas, yang ikut tersimpan bila email diunduh lewat menu *Tampilkan asli*.
 - Panduan Darurat bersifat umum dan bukan nasihat hukum.
 - Cek domain/IP hanya memberi konteks (umur domain, DNS, laporan IP), tidak pernah menyimpulkan `UNSAFE`.
-- Riwayat hanya disimpan sementara di browser dan hilang saat halaman dimuat ulang.
+- Riwayat hanya disimpan sementara di browser dan hilang saat halaman dimuat ulang. Riwayat live berisi ringkasan, status cek, dan indikator tanpa isi pesan, gambar, atau kutipan mentah.
 
 ## Dokumen
 

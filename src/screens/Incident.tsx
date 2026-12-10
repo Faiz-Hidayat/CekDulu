@@ -48,7 +48,7 @@ export function Incident({ service }: { service: AnalysisService }) {
     }
     const controller = new AbortController()
     service.incidentScenarios(controller.signal)
-      .then((items) => { setScenarios(items); setError(undefined) })
+      .then((items) => { if (!controller.signal.aborted) setScenarios(items) })
       .catch((failure: unknown) => { if (!controller.signal.aborted) setError(messageOf(failure)) })
     return () => controller.abort()
   }, [service, attempt])
@@ -60,12 +60,14 @@ export function Incident({ service }: { service: AnalysisService }) {
     }
     const controller = new AbortController()
     service.incidentPlan(selected, controller.signal)
-      .then((next) => { setPlan(next); setError(undefined) })
+      .then((next) => { if (!controller.signal.aborted) setPlan(next) })
       .catch((failure: unknown) => { if (!controller.signal.aborted) setError(messageOf(failure)) })
     return () => controller.abort()
   }, [service, selected, attempt])
 
   function toggle(id: string, on: boolean) {
+    setError(undefined)
+    setPlan(undefined)
     setSelected((current) => on ? [...current, id] : current.filter((item) => item !== id))
   }
 
@@ -84,8 +86,8 @@ export function Incident({ service }: { service: AnalysisService }) {
 
       {error && (
         <div className="incident-error motion-in">
-          <InlineNotice danger>{error} Sementara itu, hubungi bank Anda lewat nomor di kartu atau aplikasi resminya.</InlineNotice>
-          <Button styleKind="secondary" onClick={() => setAttempt((count) => count + 1)}>Coba lagi</Button>
+          <InlineNotice danger>{error} Bila uang Anda berisiko, hubungi bank dari perangkat tepercaya lewat kanal resminya.</InlineNotice>
+          <Button styleKind="secondary" onClick={() => { setError(undefined); setPlan(undefined); setAttempt((count) => count + 1) }}>Coba lagi</Button>
         </div>
       )}
 
@@ -155,6 +157,8 @@ export function Incident({ service }: { service: AnalysisService }) {
                 CekDulu tidak mengirim laporan atas nama Anda. Cari nomor resmi sendiri; jangan memakai kontak dari pesan yang mencurigakan.
               </p>
             </>
+          ) : selected.length > 0 && !error ? (
+            <p className="small muted" role="status">Menyusun langkah untuk pilihan Anda…</p>
           ) : (
             <div className="incident-empty">
               <p>Pilih satu atau lebih kejadian. Langkahnya muncul di sini, diurutkan dari yang paling mendesak.</p>

@@ -51,6 +51,17 @@ class Check:
     source: str = ""        # mis. "VirusTotal"; kosong = backend lokal
     method: str = ""        # context / static / lookup
     reason: str = ""        # alasan kalau cek tidak selesai
+    coverage: str = ""
+    retry_at: str = ""
+
+    def evidence_coverage(self) -> str:
+        if self.coverage:
+            return self.coverage
+        if self.status == COMPLETED:
+            return "covered"
+        if self.status in (FAILED, RATE_LIMITED):
+            return "unavailable"
+        return "not_checked"
 
 
 @dataclass

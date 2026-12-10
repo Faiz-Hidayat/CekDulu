@@ -13,6 +13,7 @@ from cekdulu.models import Check, Evidence, COMPLETED, FAILED, WARNING, NO_FLAG,
 
 MAX_MANIFEST_BYTES = 2 * 1024 * 1024
 MAX_STRINGS = 50_000
+MAX_STRING_CHARS = 2_000_000
 MAX_ELEMENTS = 20_000
 MAX_LISTED = 200
 
@@ -114,10 +115,18 @@ def _string_pool(data, offset, size):
         raise ManifestError("string pool tidak wajar")
     read = _read_utf8 if flags & UTF8_FLAG else _read_utf16
     base = offset + strings_start
-    return [
-        read(data, base + struct.unpack_from("<I", data, offset + header_size + index * 4)[0])
-        for index in range(count)
-    ]
+    strings = []
+    total_chars = 0
+    for index in range(count):
+        position = base + struct.unpack_from("<I", data, offset + header_size + index * 4)[0]
+        if not base <= position < offset + size:
+            raise ManifestError("posisi string tidak valid")
+        value = read(data, position)
+        total_chars += len(value)
+        if total_chars > MAX_STRING_CHARS:
+            raise ManifestError("teks manifest terlalu besar")
+        strings.append(value)
+    return strings
 
 
 def _value(strings, raw, data_type, value):
@@ -157,14 +166,14 @@ def parse_manifest(data):
     if len(data) < 8:
         raise ManifestError("manifest terlalu pendek")
     chunk_type, header_size, total = struct.unpack_from("<HHI", data, 0)
-    if chunk_type != RES_XML or header_size < 8:
+    if chunk_type != RES_XML or not 8 <= header_size <= total <= len(data):
         raise ManifestError("bukan XML biner Android")
-    end = min(total, len(data))
+    end = total
     offset = header_size
     strings, resource_ids, elements = [], [], []
     while offset + 8 <= end:
         kind, chunk_header, size = struct.unpack_from("<HHI", data, offset)
-        if size < 8 or chunk_header > size or offset + size > end:
+        if not 8 <= chunk_header <= size or offset + size > end:
             raise ManifestError("potongan data rusak")
         if kind == RES_STRING_POOL:
             strings = _string_pool(data, offset, size)
@@ -176,6 +185,8 @@ def parse_manifest(data):
                 raise ManifestError("terlalu banyak elemen")
             elements.append(_start_element(data, offset, chunk_header, strings, resource_ids))
         offset += size
+    if offset != end:
+        raise ManifestError("potongan data tidak lengkap")
     return elements
 
 
@@ -183,13 +194,13 @@ def summarize(elements):
     manifest = next((attrs for tag, attrs in elements if tag == "manifest"), None)
     if manifest is None:
         raise ManifestError("elemen <manifest> tidak ditemukan")
-    permissions, bound = [], []
+    permissions, bound = {}, {}
     for tag, attrs in elements:
-        if tag in ("uses-permission", "uses-permission-sdk-23") and attrs.get("name") and attrs["name"] not in permissions:
-            permissions.append(attrs["name"])
+        if tag in ("uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m") and attrs.get("name"):
+            permissions[attrs["name"]] = None
         # Izin yang diikat ke komponen, mis. layanan aksesibilitas atau admin perangkat.
-        if tag in ("service", "receiver") and attrs.get("permission") and attrs["permission"] not in bound:
-            bound.append(attrs["permission"])
+        if tag in ("service", "receiver") and attrs.get("permission"):
+            bound[attrs["permission"]] = None
     sdk = next((attrs for tag, attrs in elements if tag == "uses-sdk"), {})
     return {
         "package": manifest.get("package", "")[:255],
@@ -197,8 +208,8 @@ def summarize(elements):
         "version_code": manifest.get("versionCode", "")[:20],
         "min_sdk": sdk.get("minSdkVersion", "")[:10],
         "target_sdk": sdk.get("targetSdkVersion", "")[:10],
-        "permissions": permissions[:MAX_LISTED],
-        "bound_permissions": bound[:MAX_LISTED],
+        "permissions": list(permissions),
+        "bound_permissions": list(bound),
     }
 
 
@@ -247,12 +258,14 @@ def manifest_evidence(meta):
         finding = f"{subject} tidak meminta izin sensitif yang dikenali CekDulu."
 
     version = meta["version_name"] or meta["version_code"] or "-"
+    shown = list(dict.fromkeys([name for name in requested if name in HIGH_RISK] + requested))[:MAX_LISTED]
+    omitted = f" · {len(requested) - len(shown)} izin lain diperiksa" if len(shown) < len(requested) else ""
     # Satu baris dengan pemisah "·" agar tetap terbaca walau baris baru diringkas UI.
     raw = " · ".join([
         f"Paket: {meta['package'] or '-'}",
         f"Versi: {version}",
         f"SDK minimum {meta['min_sdk'] or '-'}, target {meta['target_sdk'] or '-'}",
-        f"Izin diminta ({len(requested)}): {', '.join(short(name) for name in requested) or 'tidak ada'}",
+        f"Izin diminta ({len(requested)}): {', '.join(short(name) for name in shown) or 'tidak ada'}{omitted}",
     ])
     return signal, finding, raw
 

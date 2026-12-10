@@ -11,6 +11,8 @@ import logging
 import cv2
 import numpy as np
 
+from cekdulu.image_input import inspect_image
+
 MAX_SIDE = 2000          # gambar besar diperkecil agar cepat dan hemat memori
 MIN_SCORE = 0.5          # baris dengan keyakinan rendah dibuang
 MAX_CHARS = 4000         # sama dengan batas kolom teks di web
@@ -40,7 +42,7 @@ def decode_image(image_bytes):
     height, width = image.shape[:2]
     scale = MAX_SIDE / max(height, width)
     if scale < 1:
-        image = cv2.resize(image, (int(width * scale), int(height * scale)), interpolation=cv2.INTER_AREA)
+        image = cv2.resize(image, (max(1, int(width * scale)), max(1, int(height * scale))), interpolation=cv2.INTER_AREA)
     return image
 
 
@@ -80,17 +82,21 @@ def extract_text(image_bytes, engine=None):
     status: completed (ada teks), empty (tidak ada teks terbaca),
     unavailable (pustaka OCR belum terpasang), failed (gambar rusak/galat).
     """
-    image = decode_image(image_bytes)
+    try:
+        inspect_image(image_bytes)
+        image = decode_image(image_bytes)
+    except (ValueError, cv2.error) as error:
+        reason = str(error) if isinstance(error, ValueError) else "Gambar tidak dapat dibaca."
+        return {"status": "failed", "text": "", "lines": 0, "confidence": None, "reason": reason}
     if image is None:
         return {"status": "failed", "text": "", "lines": 0, "confidence": None,
                 "reason": "Gambar tidak dapat dibaca."}
 
-    engine = engine or _get_engine()
-    if engine is None:
-        return {"status": "unavailable", "text": "", "lines": 0, "confidence": None,
-                "reason": "OCR lokal belum terpasang di server. Jalankan: pip install rapidocr onnxruntime"}
-
     try:
+        engine = engine or _get_engine()
+        if engine is None:
+            return {"status": "unavailable", "text": "", "lines": 0, "confidence": None,
+                    "reason": "Pembaca teks belum tersedia di server. Tempel teks secara manual atau hubungi pengelola CekDulu."}
         result = engine(image)
         boxes, texts, scores = result.boxes, result.txts, result.scores
     except Exception:  # model bisa gagal pada gambar ganjil; jangan bocorkan detailnya

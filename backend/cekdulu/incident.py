@@ -35,7 +35,7 @@ class Step:
 
 
 S = {
-    "bank": Step("bank", NOW, "Hubungi bank atau e-wallet Anda lewat nomor di kartu atau aplikasi resminya. Minta blokir akun dan penahanan dana.",
+    "bank": Step("bank", NOW, "Hubungi bank atau e-wallet Anda dari perangkat tepercaya. Gunakan nomor di kartu atau aplikasi resmi, lalu minta blokir akun dan penahanan dana.",
                  "Makin cepat dilaporkan, makin besar peluang dana tertahan sebelum dipindahkan."),
     "evidence": Step("evidence", NOW, "Simpan bukti: tangkapan layar chat, nomor pengirim, tautan, bukti transfer, dan nomor rekening tujuan. Jangan hapus percakapan.",
                      "Bukti ini dibutuhkan bank, OJK, dan polisi."),
@@ -50,7 +50,7 @@ S = {
     "reuse": Step("reuse", TODAY, "Ganti juga password yang sama di akun lain (email, media sosial, marketplace).",
                   "Penipu biasa mencoba password yang sama di banyak layanan."),
     "twofa": Step("twofa", TODAY, "Aktifkan verifikasi dua langkah di akun penting, terutama email dan WhatsApp."),
-    "otp_bank": Step("otp_bank", NOW, "Cek asal kode itu. Bila dari bank atau e-wallet, hubungi layanan resminya untuk blokir transaksi. Bila dari WhatsApp atau media sosial, login ulang dengan nomor Anda untuk memutus akses penipu.",
+    "otp_bank": Step("otp_bank", NOW, "Cek asal kode itu dari perangkat tepercaya. Untuk bank atau e-wallet, hubungi layanan resmi. Untuk WhatsApp atau media sosial, pulihkan akses lewat aplikasi resminya.",
                      "OTP memberi orang lain izin bertransaksi atau masuk ke akun Anda."),
     "offline": Step("offline", NOW, "Nyalakan mode pesawat atau matikan data dan Wi-Fi di HP tersebut.",
                     "Memutus internet mencegah aplikasi jahat mengirim SMS/OTP dan data ke penipu."),
@@ -90,6 +90,7 @@ SCENARIOS = {
 
 # Kejadian yang berarti uang atau akses akun mungkin sudah di tangan penipu.
 HIGH_RISK = {"transfer", "otp", "apk", "remote", "account"}
+CONTAINMENT_ORDER = {"offline": 0, "remote": 1, "no_banking": 2, "bank": 3}
 
 
 def scenario_list():
@@ -101,7 +102,8 @@ def incident_plan(selected):
 
     Return {"selected", "urgency", "summary", "groups": [{"when", "label", "steps": [...]}]}.
     """
-    chosen = [key for key in SCENARIOS if key in set(selected)]
+    selected = set(selected)
+    chosen = [key for key in SCENARIOS if key in selected]
     if not chosen:
         return {"selected": [], "urgency": None, "summary": "Pilih apa yang sudah terjadi untuk melihat langkahnya.", "groups": []}
 
@@ -111,8 +113,12 @@ def incident_plan(selected):
             if step_id not in seen:
                 seen.add(step_id)
                 order.append(S[step_id])
-    # Urutan stabil: menurut waktu, lalu urutan kemunculan.
-    order.sort(key=lambda step: WHEN_ORDER[step.when])
+    # Saat perangkat bermasalah, putuskan akses sebelum memakai perangkat untuk langkah berikutnya.
+    contain_first = bool(selected & {"apk", "remote"})
+    order.sort(key=lambda step: (
+        WHEN_ORDER[step.when],
+        CONTAINMENT_ORDER.get(step.id, 4) if contain_first else 0,
+    ))
 
     urgency = "tinggi" if HIGH_RISK & set(chosen) else ("sedang" if "login" in chosen or "identity" in chosen else "rendah")
     summary = {

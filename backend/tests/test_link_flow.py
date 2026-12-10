@@ -74,6 +74,18 @@ def test_normalize_link():
     assert normalize_link("http://kampus.example") == "http://kampus.example"
 
 
+def test_pratinjau_dan_pemeriksaan_menggunakan_tautan_yang_sama(monkeypatch):
+    from cekdulu.preflight import prepare_text
+
+    asked = fake_reputation(monkeypatch, CLEAN)
+    message = "Materi ada di kelas.kampus.ac.id dan portal.kegiatan.example."
+    assert [item["display"] for item in prepare_text(message, "paste")["links"]] == [
+        "kelas.kampus.ac.id", "portal.kegiatan.example",
+    ]
+    check_message(message, consent=True)
+    assert asked == [("https://kelas.kampus.ac.id", True), ("https://portal.kegiatan.example", True)]
+
+
 def test_tanpa_izin_tautan_tidak_dikirim_dan_hasil_inconclusive(monkeypatch):
     asked = fake_reputation(monkeypatch, CLEAN)
     report = check_message("Rapat jam 3 di https://meet.example/abc")

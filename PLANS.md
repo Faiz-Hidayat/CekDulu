@@ -18,7 +18,7 @@ Pakai prioritas fitur dari brief produk. Riset API berfungsi sebagai katalog kan
 
 | Prioritas | Selesai | Tidak dikerjakan |
 | --- | --- | --- |
-| P0 | Cek pesan, OCR tangkapan layar dengan konfirmasi teks, reputasi URL (VirusTotal + Kaspersky OpenTIP), dekode QR lokal, tipe file dan SHA-256, laporan kasus bersama, riwayat | — |
+| P0 | Cek pesan, OCR dan koreksi teks, reputasi URL, dekode dan konfirmasi QR lokal, tipe file dan SHA-256, laporan kasus gabungan, retry reputasi, riwayat tersamarkan | — |
 | P1 | Metadata APK statis, konteks domain/IP, bantuan insiden (halaman Darurat), keaslian gambar (Sightengine) | — |
 | P2 | Metadata `.eml`, pemeriksaan paparan kata sandi di sisi klien (HIBP) | Pencarian cek fakta, sandbox eksternal, asisten AI |
 
@@ -32,6 +32,6 @@ Antarmuka memakai **React + Vite + TypeScript + CSS**. **FastAPI** adalah piliha
 | --- | --- |
 | 25–27 Nov | **Selesai.** Discovery, spesifikasi, dan prototipe mock telah disetujui. Desain dibekukan pada 27 November. |
 | Setelah izin backend | **Selesai.** Pipeline Python, tes offline (pytest), dan integrasi UI dengan FastAPI. |
-| Setelah izin live terpisah | **Selesai.** VirusTotal, Kaspersky OpenTIP, Sightengine, AbuseIPDB, DoH, RDAP, dan HIBP diuji dengan input benign. Pengguna menyetujui pengiriman data sekali lewat halaman Ketentuan & Privasi. |
+| Setelah izin live terpisah | Adapter tersedia. CI memakai respons penyedia sintetis. Akses dan kuota akun penyedia diperiksa terpisah dengan masukan benign yang disetujui. |
 | 3–5 Des | **Selesai.** P1 dan sebagian P2 (lihat Status fitur). |
 | 6–10 Des | Pembekuan fitur, evaluasi, README, video, dan penyerahan. GitHub Actions menjalankan tes di setiap push. |
