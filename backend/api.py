@@ -6,6 +6,8 @@ Lalu buka http://127.0.0.1:8000/docs untuk mencoba API-nya langsung.
 """
 
 
+import os
+import tempfile
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
@@ -24,13 +26,12 @@ from cekdulu.report_json import (
 )
 from cekdulu.analyzers.url import analyze_url
 from cekdulu.analyzers.host import analyze_host
-
-import os
-import tempfile
-
 from cekdulu.analyzers.file import analyze_file, analyze_hash, is_sha256
 from cekdulu.analyzers.qr import analyze_qr
+from cekdulu.settings import load_env
 from sightengine_service import check_image
+
+load_env()   # kunci API dari backend/.env (lihat .env.example)
 
 app = FastAPI(title="CekDulu Backend")
 

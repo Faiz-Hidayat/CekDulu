@@ -1,0 +1,142 @@
+# CekDulu
+
+**Sebelum klik, cek dulu.** CekDulu membantu pengguna Indonesia menilai pesan, tautan, QR, file, dan gambar yang mencurigakan *sebelum* membuka tautan, membagikan kode OTP, memasang aplikasi, atau mentransfer uang. Aplikasi mengumpulkan bukti, menjelaskan apa yang diketahui dan apa yang belum, lalu menyarankan tindakan.
+
+CekDulu bukan antivirus dan tidak pernah menyatakan sesuatu "100% aman".
+
+Proyek kelompok DDP1 (Dasar-Dasar Pemrograman 1). Logika inti (validasi, ekstraksi, orkestrasi penyedia, model bukti, dan keputusan verdict) ditulis dalam **Python**. Antarmuka React hanya menampilkan hasil.
+
+## Fitur
+
+| Fitur | Cara kerja | Status |
+|---|---|---|
+| Cek pesan | Aturan regex transparan + kutipan bagian pesan yang jadi bukti; tautan di pesan ikut diperiksa | Live (lokal) |
+| Cek URL | Ciri URL lokal (IP, `@`, punycode, penyingkat) + reputasi VirusTotal | Live, reputasi perlu izin + kunci |
+| Cek QR | Dekode lokal dengan OpenCV; isi berupa URL masuk ke cek URL yang sama | Live (lokal) |
+| Cek file & hash | SHA-256 dihitung lokal; hanya hash yang dikirim ke VirusTotal | Live, reputasi perlu izin + kunci |
+| Keaslian gambar | Indikasi gambar AI / deepfake lewat Sightengine; dinilai terpisah dari keamanan | Live, perlu izin + kunci |
+| Cek password bocor | Hash SHA-1 di browser; hanya 5 karakter awal hash dikirim ke HIBP (k-anonymity) | Live (browser) |
+| Konteks domain/IP | DNS (DoH), umur domain (RDAP), reputasi IP (AbuseIPDB) | API saja (`/api/check-host`) |
+| Contoh simulasi | Fixture sintetis bertanda **DEMO/SIMULASI** untuk semua status hasil | Demo tanpa kunci |
+
+## Arsitektur
+
+```text
+Browser (React + Vite + TypeScript)          Backend (Python + FastAPI)
+┌─────────────────────────────┐   JSON     ┌──────────────────────────────────────────┐
+│ Home → Tinjau → Periksa →   │ ─────────▶ │ api.py           validasi tipe & ukuran  │
+│ Hasil (CaseReport)          │            │ analyzers/       message, url, qr, file, │
+│                             │ ◀───────── │                  host (adapter penyedia) │
+│ mock/  fixture DEMO         │ CaseReport │ policy.py        bukti → verdict         │
+│ live/  pemanggil backend    │            │ report_json.py   → CaseReport            │
+└─────────────────────────────┘            └──────────────────────────────────────────┘
+```
+
+Semua jenis bahan memakai satu kontrak laporan, `CaseReport` ([model.ts](src/analysis/model.ts) ↔ [report_json.py](backend/cekdulu/report_json.py)). Isinya:
+
+- **artifacts**: bahan yang diperiksa, misalnya pesan dan tautan di dalamnya
+- **checks**: pemeriksaan beserta status dan cakupannya
+- **evidence**: bukti beserta sumber, waktu, dan keterbatasan
+- **actions**: tindakan yang disarankan
+
+### Aturan verdict
+
+Aturan di [policy.py](backend/cekdulu/policy.py) deterministik: input yang sama selalu menghasilkan verdict yang sama.
+
+| Verdict | Kapan |
+|---|---|
+| `UNSAFE` | Ada bukti kuat, misalnya pesan meminta OTP atau ≥3 mesin VirusTotal menandai berbahaya. **Tetap berlaku walau cek lain gagal.** |
+| `SUSPICIOUS` | Ada tanda bahaya, tetapi belum cukup untuk menyimpulkan bahaya pasti |
+| `NOT_FLAGGED` | **Semua** cek wajib selesai tanpa temuan. Ditampilkan sebagai "Tidak ada indikasi terdeteksi", bukan "aman" |
+| `INCONCLUSIVE` | Bukti belum cukup: ada cek wajib yang dilewati, gagal, atau tidak punya data |
+
+Status proses (`completed`, `partial`, `failed`, …) disimpan terpisah dari verdict. Keaslian gambar juga punya penilaian sendiri, karena gambar buatan AI tidak otomatis berbahaya.
+
+## Keamanan dan privasi
+
+- Tautan **tidak pernah dibuka**, baik oleh server maupun browser. Tautan berisiko ditampilkan sebagai teks.
+- File tidak dijalankan. File dibaca sekali untuk menghitung SHA-256, lalu file sementara dihapus.
+- Setiap pengiriman ke pihak ketiga (VirusTotal, Sightengine, DNS/RDAP) **meminta izin** dan menjelaskan data apa yang dikirim, ke siapa, dan siapa yang bisa melihatnya.
+- Password tidak pernah dikirim ke server CekDulu.
+- Kunci API hanya disimpan di `backend/.env`, yang diabaikan git.
+
+## Menjalankan
+
+Butuh **Node.js 22+** dan **Python 3.10+**. Jalankan dua proses di dua terminal.
+
+**1. Backend (Python):**
+
+```bash
+cd backend
+python3 -m pip install -r requirements.txt
+python3 -m uvicorn api:app --reload --port 8000
+```
+
+Di Windows, ganti `python3` dengan `python`. Dokumentasi API interaktif tersedia di <http://127.0.0.1:8000/docs>.
+
+**2. Frontend:**
+
+```bash
+npm ci
+npm run dev
+```
+
+Buka <http://127.0.0.1:5173>.
+
+### Kunci API (opsional)
+
+Salin `backend/.env.example` menjadi `backend/.env`, lalu isi kunci yang dimiliki. Backend membacanya saat dijalankan.
+
+Tanpa kunci, aplikasi tetap berjalan. Cek reputasi berstatus "belum dicek", dan verdict menjadi `INCONCLUSIVE` bila belum ada bukti lain, jujur dan tidak diisi data simulasi.
+
+### Mode demo (tanpa kunci, tanpa internet)
+
+Pilih **Pilih contoh simulasi** di beranda. Contoh memakai fixture sintetis di [src/mock](src/mock) dan ditandai **DEMO/SIMULASI**. Mode ini mencakup semua status: berbahaya, mencurigakan, tanpa indikasi, belum dapat disimpulkan, sebagian, kuota habis, dan timeout.
+
+### Coba backend dari terminal
+
+```bash
+cd backend
+python3 demo.py "Selamat anda menang undian! Kirimkan kode OTP sekarang juga"
+```
+
+## Pengujian
+
+```bash
+cd backend
+python3 -m pytest
+```
+
+Semua tes berjalan **offline**. Panggilan ke VirusTotal, DNS, RDAP, dan Sightengine diganti data palsu, jadi tes tidak butuh kunci atau internet. Tes mencakup hasil kosong, bukti parsial, kegagalan penyedia, dan batas jumlah tautan.
+
+```bash
+npm run build
+```
+
+Perintah ini menjalankan typecheck TypeScript lalu build produksi. Uji UI otomatis dengan Playwright untuk mode demo ada di [scripts/verify-prototype.py](scripts/verify-prototype.py).
+
+## Keterbatasan
+
+- Deteksi pesan berbasis aturan kata kunci, bisa keliru pada konteks yang tidak biasa. Misalnya "transfer ke rekening resmi" tetap ditandai.
+- Reputasi hanya dari satu penyedia (VirusTotal). Kalau URL atau hash tidak ada di database, hasilnya `INCONCLUSIVE`, bukan aman.
+- Ekstraksi teks dari tangkapan layar (OCR) dan metadata APK baru tersedia di mode demo.
+- Cek domain/IP belum punya tampilan di web; gunakan `/api/check-host` lewat `/docs`.
+- Riwayat hanya disimpan sementara di browser dan hilang saat halaman dimuat ulang.
+
+## Dokumen
+
+- [PROJECT_BRIEF.md](PROJECT_BRIEF.md): lingkup produk, prioritas P0/P1/P2, ketentuan akademik
+- [DESIGN.md](DESIGN.md) · [docs/DESIGN_BRIEF.md](docs/DESIGN_BRIEF.md): arah desain "Cek Terpandu"
+- [docs/BUILD_LOG.md](docs/BUILD_LOG.md): log pembuatan prototipe dan pengujian UI
+- [docs/API_RESEARCH.md](docs/API_RESEARCH.md): katalog kandidat penyedia API
+- [backend/README.md](backend/README.md): detail backend
+
+## Tim
+
+Pembagian kerja berikut sesuai riwayat commit:
+
+| Anggota | Kontribusi utama |
+|---|---|
+| Muhammad Faiz Hidayat | Desain dan frontend (React), prototipe demo, alur pemeriksaan tautan di pesan |
+| Muhamad Anggito Abimanyu | Backend analisis pesan dan aturan verdict, integrasi frontend–backend, cek password (HIBP), cek domain/IP |
+| Muhammad Rafasya Ararya | Cek URL, file, dan QR (VirusTotal, OpenCV), keaslian gambar (Sightengine), perbaikan UI hasil |
