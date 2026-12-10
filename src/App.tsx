@@ -8,6 +8,7 @@ import { Analyzer, defaultReview, Progress } from './screens/Analyze'
 import type { ReviewState } from './screens/Analyze'
 import { Home } from './screens/Home'
 import { History } from './screens/History'
+import { PasswordCheck } from './screens/Password'
 import { Result } from './screens/Report'
 import type { SavedCase } from './screens/Report'
 
@@ -17,6 +18,7 @@ type View =
   | { name: 'progress'; report?: CaseReport; back: ReturnView }
   | { name: 'result'; record: SavedCase }
   | { name: 'history' }
+  | { name: 'password' }
 
 type ReturnView = Extract<View, { name: 'analyzer' | 'result' }>
 type Run = (update: (snapshot: CaseReport) => void, signal: AbortSignal) => Promise<CaseReport>
@@ -141,8 +143,9 @@ export function App({ service }: { service: AnalysisService }) {
         <div className="header-inner">
           <button className="wordmark motion-in" type="button" aria-label="CekDulu, cek baru" onClick={newCase}>Cek<span>Dulu</span></button>
           <nav className="main-nav motion-in" aria-label="Navigasi utama">
-            <button type="button" onClick={newCase} aria-current={view.name !== 'history' ? 'page' : undefined}>Cek baru</button>
+            <button type="button" onClick={newCase} aria-current={view.name !== 'history' && view.name !== 'password' ? 'page' : undefined}>Cek baru</button>
             <button type="button" onClick={() => navigate({ name: 'history' })} aria-current={view.name === 'history' ? 'page' : undefined}>Riwayat</button>
+            <button type="button" onClick={() => navigate({ name: 'password' })} aria-current={view.name === 'password' ? 'page' : undefined}>Cek password</button>
           </nav>
           <DemoBadge />
         </div>
@@ -187,6 +190,7 @@ export function App({ service }: { service: AnalysisService }) {
             setAnnouncement('Entri simulasi dihapus.')
             mainRef.current?.querySelector('h1')?.focus({ preventScroll: true })
           }} />}
+      {view.name === 'password' && <PasswordCheck />}
       </main>
       <span className="visually-hidden" role="status">{announcement}</span>
     </>
