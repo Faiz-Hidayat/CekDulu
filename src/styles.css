@@ -572,10 +572,13 @@ dd { margin: 0; color: var(--muted); }
 }
 
 @media (max-width: 599px) {
+  .main-nav { flex-wrap: wrap; }
+  .main-nav button { padding-inline: clamp(6px, 2.4vw, 10px); white-space: nowrap; }
   main[data-view="home"] { padding-top: 24px; }
   .home-hero { margin-bottom: 22px; }
   .home-hero h1 { font-size: clamp(2.4rem, 10.5vw, 3rem); }
   .home-hero p { margin-top: 10px; }
+  .check-stage { padding-top: 20px; }
   .example-strip { padding-block: 12px; }
 }
 
@@ -615,7 +618,7 @@ dd { margin: 0; color: var(--muted); }
   :is(.check-stage, .example-options, .input-frame, .tool-entry).motion-in { animation-name: surface-arrive; }
   .check-stage { animation-duration: 460ms; --arrival: 115ms; }
   .example-strip .motion-in, .entry-panel > .motion-in { --arrival: 100ms; }
-  .entry-panel > .file-line { --arrival: 125ms; }
+  .entry-panel .layout-reveal .file-line { --arrival: 125ms; }
   .entry-panel > .entry-actions { --arrival: 150ms; }
   .layout-reveal .motion-in { --arrival: 0ms; animation-duration: 240ms; }
   .home-art img { animation: backdrop-arrive 680ms var(--ease-out) 150ms backwards; }

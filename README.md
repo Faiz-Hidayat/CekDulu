@@ -95,6 +95,10 @@ Tanpa kunci, aplikasi tetap berjalan. Cek reputasi berstatus "belum dicek", dan 
 
 Pilih **Pilih contoh simulasi** di beranda. Contoh memakai fixture sintetis di [src/mock](src/mock) dan ditandai **DEMO/SIMULASI**. Mode ini mencakup semua status: berbahaya, mencurigakan, tanpa indikasi, belum dapat disimpulkan, sebagian, kuota habis, dan timeout.
 
+Untuk demo tugas, mulai dengan contoh tangkapan layar lowongan. Konfirmasi teks simulasi di tahap **Tinjau**, buka hasil, lalu tunjukkan **Cakupan pemeriksaan** dan **Bukti**. Lanjutkan dengan contoh QR atau lampiran, lalu bandingkan hasil tautan saat cek eksternal dinonaktifkan dan diaktifkan. Dalam mode simulasi, keduanya menggunakan fixture lokal. Gunakan **Riwayat** untuk membuka kembali hasil.
+
+Untuk menunjukkan arsitektur, telusuri hasil dari [route FastAPI](backend/api.py) ke [aturan verdict Python](backend/cekdulu/policy.py), lalu ke [kontrak laporan frontend](src/analysis/model.ts). OpenCV mendekode QR secara lokal. Di halaman **Cek password**, Web Crypto menghitung hash di browser sebelum pencarian prefiks ke HIBP. Pemeriksaan password memerlukan internet dan persetujuan cek eksternal.
+
 ### Coba backend dari terminal
 
 ```bash
@@ -115,7 +119,15 @@ Semua tes berjalan **offline**. Panggilan ke VirusTotal, Kaspersky OpenTIP, DNS,
 npm run build
 ```
 
-Perintah ini menjalankan typecheck TypeScript lalu build produksi. Uji UI otomatis dengan Playwright untuk mode demo ada di [scripts/verify-prototype.py](scripts/verify-prototype.py).
+Perintah ini menjalankan typecheck TypeScript lalu build produksi. Untuk menguji mode demo dengan [Playwright](scripts/verify-prototype.py), jalankan frontend lalu jalankan perintah berikut dari root repo.
+
+```bash
+python3 -m pip install playwright
+python3 -m playwright install chromium
+python3 scripts/verify-prototype.py
+```
+
+Jika frontend berjalan di port lain, atur `CEKDULU_PREVIEW_URL` ke alamat lokalnya. Tes mode demo tidak memerlukan backend atau kunci API.
 
 ## Keterbatasan
 

@@ -1,3 +1,4 @@
+import os
 import re
 from datetime import datetime
 from pathlib import Path
@@ -8,11 +9,10 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "output" / "playwright"
-URL = "http://127.0.0.1:5173/"
+URL = os.getenv("CEKDULU_PREVIEW_URL", "http://127.0.0.1:5173/")
 APP_PORT = urlsplit(URL).port
 HOME = "Sebelum klik, cek dulu."
 REPORT = "Hasil pemeriksaan"
-CONSENT = "Saya menyetujui cakupan cek eksternal dalam simulasi ini."
 EXAMPLE_CHOOSER = "Pilih contoh simulasi"
 HOME_LAYOUT_WRAPPERS = (".example-options .layout-reveal", ".entry-panel .layout-reveal")
 INPUT_SELECTION_CUE = ".input-selection-cue"
@@ -205,17 +205,19 @@ def check_home_layout_motion(page, *, reduced):
         expect(download).to_be_visible()
         expect(remove_file).to_be_visible()
 
-    def expect_empty(action):
+    def expect_empty(action, expected_heights):
         expect(trigger).to_contain_text("Pilih skenario")
         expect(input_field).to_have_value("")
         expect(file_detail).to_be_hidden()
         expect(download).to_be_hidden()
         expect(remove_file).to_be_hidden()
-        expect_heights(action, empty_heights)
+        expect_heights(action, expected_heights)
 
+    default_heights = heights()
     message_tool.click()
     expect(message_tool).to_have_attribute("aria-pressed", "true")
     expect(message_tool).to_be_focused()
+    expect(resizing).to_have_count(0)
     empty_heights = heights()
 
     open_menu()
@@ -238,7 +240,7 @@ def check_home_layout_motion(page, *, reduced):
     choose(clear_option, "End")
     finish_motion("clear file fixture")
     expect_fixture_menu_closed(trigger, listbox)
-    expect_empty("clear file fixture")
+    expect_empty("clear file fixture", empty_heights)
     page.keyboard.press("Tab")
     expect(input_field).to_be_focused()
 
@@ -267,7 +269,7 @@ def check_home_layout_motion(page, *, reduced):
     expect(link_tool).to_have_attribute("aria-pressed", "true")
     expect(link_tool).to_be_focused()
     expect(listbox).to_be_hidden()
-    expect_empty("switch specialist shortcut")
+    expect_empty("switch specialist shortcut", default_heights)
     assert page.locator(".stage-workspace").evaluate("stage => stage.offsetHeight") < before
 
     # The text fixture has no download link between the trigger and textarea in the tab order.
@@ -283,8 +285,16 @@ def check_home_layout_motion(page, *, reduced):
     print(f"PASS gerak form beranda ({mode}): pilihan, kosongkan, pilihan berurutan, pintasan, fokus, Tab cepat", flush=True)
 
 
-def select_fixture(page, fixture):
+def choose_external(page, allowed):
+    checkbox = page.locator("#terms-home")
+    if checkbox.get_attribute("aria-checked") != str(allowed).lower():
+        checkbox.press("Space")
+    expect(checkbox).to_have_attribute("aria-checked", str(allowed).lower())
+
+
+def select_fixture(page, fixture, *, external=True):
     nav(page, "Cek baru")
+    choose_external(page, external)
     trigger = page.get_by_role("combobox", name=EXAMPLE_CHOOSER, exact=True)
     trigger.click()
     listbox = page.get_by_role("listbox")
@@ -296,18 +306,9 @@ def select_fixture(page, fixture):
     button(page, "Tinjau pemeriksaan").click()
 
 
-def approve(page):
-    start_button = button(page, "Mulai simulasi")
-    consent = page.get_by_role("checkbox", name=CONSENT, exact=True)
-    expect(start_button).to_be_disabled()
-    expect(consent).to_have_attribute("aria-checked", "false")
-    page.locator(".consent-choice").get_by_text(CONSENT, exact=True).click()
-    expect(consent).to_have_attribute("aria-checked", "true")
-    expect(start_button).to_be_enabled()
-
-
 def finish(page, verdict):
     focused_h1(page, REPORT)
+    expect(page.locator(".header-inner .demo-badge")).to_have_text("DEMO/SIMULASI")
     expect(page.locator("#verdict-heading")).to_have_text(verdict)
     expect(page.locator(".scan-beam")).to_have_count(0)
     selector = ".verdict-band img.verdict-art"
@@ -319,10 +320,8 @@ def finish(page, verdict):
     return art.evaluate("image => image.currentSrc")
 
 
-def start(page, verdict, external=True):
-    if external:
-        approve(page)
-    button(page, "Mulai simulasi").click()
+def start(page, verdict):
+    page.locator(".analyzer-actions").get_by_role("button").click()
     return finish(page, verdict)
 
 
@@ -390,7 +389,7 @@ def upload_from_button(page, file):
 def capture_and_check(page, device, width):
     page.goto(URL)
     heading(page, HOME)
-    expect(page.locator(".header-inner .demo-badge")).to_have_text("DEMO/SIMULASI")
+    expect(page.get_by_role("region", name=EXAMPLE_CHOOSER)).to_be_visible()
     page.evaluate("document.fonts.ready")
     check_home_art(page)
     assert page.evaluate("[...document.fonts].some(font => font.family === 'Fraunces' && font.status === 'loaded')"), "Fraunces did not load"
@@ -421,6 +420,7 @@ def capture_and_check(page, device, width):
         verdict = "Mencurigakan"
     elif device == "tablet":
         nav(page, "Cek baru")
+        choose_external(page, True)
         shortcut = button(page, "Tautan & QR")
         shortcut.click()
         expect(shortcut).to_be_focused()
@@ -431,6 +431,7 @@ def capture_and_check(page, device, width):
         verdict = "Berbahaya"
     else:
         nav(page, "Cek baru")
+        choose_external(page, True)
         upload_from_button(page, ROOT / "public/contoh/lampiran-demo.txt")
         button(page, "Tinjau pemeriksaan").click()
         focused_h1(page, "Tinjau pemeriksaan")
@@ -438,7 +439,7 @@ def capture_and_check(page, device, width):
 
     heading(page, "Tinjau pemeriksaan")
     check_workspace_step(page, "Tinjau")
-    expect(page.get_by_role("heading", name="Persetujuan cek eksternal")).to_be_visible()
+    expect(page.get_by_role("heading", name="Layanan eksternal · simulasi")).to_be_visible()
     # Sample panels and rows because arrival focus may suppress motion on the headings.
     check_screen_motion(page, "analyzer", ".screen-panel.motion-in, .screen-panel .rows.motion-in")
     screenshot(page, f"{device}-tinjau-{width}.png", full=True)
@@ -500,27 +501,16 @@ def capture_and_check(page, device, width):
 
 
 def check_ocr_keyboard(page):
-    select_fixture(page, "scam_screenshot")
+    select_fixture(page, "scam_screenshot", external=False)
     focused_h1(page, "Tinjau pemeriksaan")
     confirmation = button(page, "Konfirmasi teks")
     expect(confirmation).to_be_disabled()
     button(page, "Gunakan teks contoh").press("Enter")
     expect(confirmation).to_be_focused()
     page.keyboard.press("Enter")
-    consent_heading = "Persetujuan cek eksternal"
-    expect(page.get_by_role("heading", name=consent_heading, exact=True)).to_be_focused()
-    page.keyboard.press("Tab")
-    consent = page.get_by_role("checkbox", name=CONSENT, exact=True)
-    expect(consent).to_be_focused()
-    expect(consent).to_have_attribute("aria-checked", "false")
-    page.keyboard.press("Space")
-    expect(consent).to_have_attribute("aria-checked", "true")
-    expect(button(page, "Mulai simulasi")).to_be_enabled()
-    page.keyboard.press("Space")
-    expect(consent).to_have_attribute("aria-checked", "false")
-    expect(button(page, "Mulai simulasi")).to_be_disabled()
+    expect(button(page, "Periksa secara lokal")).to_be_focused()
     expect(page.get_by_text("Hasil dikonfirmasi", exact=True)).to_be_visible()
-    consent_panel = page.get_by_role("region", name=consent_heading, exact=True)
+    consent_panel = page.get_by_role("region", name="Layanan eksternal · simulasi", exact=True)
     screenshot(page, "mobile-fokus-lanjut-390.png", target=consent_panel)
 
 
@@ -531,27 +521,13 @@ def other_scenarios(page, device, unsafe_art):
     select_fixture(page, "unsupported_type")
     expect(page.get_by_role("alert")).to_contain_text("Format file belum didukung")
 
-    nav(page, "Cek baru")
-    textarea = page.get_by_label("Pesan, tautan, atau SHA-256")
-    textarea.fill("https://tidak-dikenal.example/input")
-    button(page, "Tinjau pemeriksaan").click()
-    expect(page.get_by_role("alert")).to_contain_text("belum punya hasil simulasi")
-    chooser = page.get_by_role("combobox", name=EXAMPLE_CHOOSER, exact=True)
-    expect(chooser).to_be_visible()
-    button(page, EXAMPLE_CHOOSER).press("Enter")
-    expect(chooser).to_be_focused()
-    if device == "mobile":
-        screenshot(page, "mobile-batas-demo-390.png", full=True)
-
-    nav(page, "Cek baru")
-    textarea.fill("https://kampus.example/pengumuman")
-    button(page, "Tinjau pemeriksaan").click()
-    local_only = button(page, "Lanjutkan tanpa cek eksternal")
-    scope_note = page.locator("#local-checks-note")
+    select_fixture(page, "benign_url", external=False)
+    local_only = button(page, "Periksa secara lokal")
+    scope_note = page.locator("#external-note")
     expect(scope_note).to_be_visible()
-    expect(scope_note).to_contain_text(re.compile(r"\b(?:hanya\b.*\blokal|lokal\s+saja)\b", re.IGNORECASE))
+    expect(scope_note).to_contain_text("Data demo tetap di perangkat.")
     expect(local_only).to_have_attribute(
-        "aria-describedby", re.compile(r"(?:^|\s)local-checks-note(?:\s|$)"),
+        "aria-describedby", "external-note",
     )
     local_only.click()
     finish(page, "Belum dapat disimpulkan")
@@ -571,17 +547,16 @@ def other_scenarios(page, device, unsafe_art):
     not_flagged_art = start(page, "Tidak ada indikasi terdeteksi")
     expect(page.get_by_text("Identifikasi domain lokal", exact=True)).to_be_visible()
 
-    select_fixture(page, "scam_message")
-    suspicious_art = start(page, "Mencurigakan", external=False)
+    select_fixture(page, "scam_message", external=False)
+    suspicious_art = start(page, "Mencurigakan")
     select_fixture(page, "unknown_timeout")
     inconclusive_art = start(page, "Belum dapat disimpulkan")
     button(page, "Ulangi cek yang gagal").click()
     finish(page, "Belum dapat disimpulkan")
 
     select_fixture(page, "loading_and_errors")
-    approve(page)
     button(page, "Mulai simulasi").click()
-    heading(page, "Simulasi pemeriksaan")
+    heading(page, "Proses pemeriksaan")
     button(page, "Batalkan").click()
     focused_h1(page, "Tinjau pemeriksaan")
     expect(page.get_by_role("status").filter(has_text="Simulasi dibatalkan.")).to_have_count(1)
@@ -616,11 +591,11 @@ def other_scenarios(page, device, unsafe_art):
     nav(page, "Riwayat")
     expect(page.get_by_role("heading", name="Antrean dan batas pemeriksaan", exact=True)).to_have_count(1)
 
-    select_fixture(page, "apk_indicators")
-    start(page, "Mencurigakan", external=False)
+    select_fixture(page, "apk_indicators", external=False)
+    start(page, "Mencurigakan")
     expect(page.locator(".result-intro")).to_contain_text("Pratinjau P1")
-    select_fixture(page, "synthetic_image")
-    unassessed_art = start(page, "Keamanan belum dinilai", external=False)
+    select_fixture(page, "synthetic_image", external=False)
+    unassessed_art = start(page, "Keamanan belum dinilai")
     expect(page.get_by_text("Kemungkinan dibuat AI", exact=True)).to_be_visible()
     art_sources = {unsafe_art, not_flagged_art, suspicious_art, inconclusive_art, unassessed_art}
     assert len(art_sources) == 5, f"Expected five distinct verdict artwork sources, got {art_sources}"

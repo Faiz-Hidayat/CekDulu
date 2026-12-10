@@ -65,7 +65,7 @@ export function Policy({ choice, onChoose }: PolicyProps) {
         <h2 id="policy-local">2. Yang selalu tetap di perangkat atau server CekDulu</h2>
         <ul>
           <li>Isi pesan dan percakapan dibaca oleh backend CekDulu, <strong>tidak diteruskan</strong> ke pihak ketiga. Yang dikirim hanya tautan di dalamnya.</li>
-          <li>Isi file tidak pernah dikirim keluar; yang dipakai hanya hash SHA-256-nya.</li>
+          <li>Cek reputasi file dan gambar mengirim hash SHA-256. Gambar dikirim ke Sightengine jika Anda memilih cek keaslian dan mengaktifkan cek eksternal.</li>
           <li>URL yang memuat token, kode OTP, atau sesi (mis. <code>?token=</code>, <code>?otp=</code>) <strong>tidak dikirim</strong> ke layanan mana pun.</li>
           <li>Alamat IP privat (mis. <code>192.168.x.x</code>) hanya dicek lokal.</li>
           <li>Password di halaman Cek password tidak pernah meninggalkan browser.</li>

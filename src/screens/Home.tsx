@@ -159,20 +159,20 @@ export function Home({ draft, activeTool, examples, inputRef, error, recoverWith
               <span key={inputContext} className="input-selection-cue" data-family={activeTool ?? current?.specialist} aria-hidden="true" />
             </div>
 
-            <div className="file-line motion-in">
-              <input ref={fileRef} type="file" accept={imagePicker ? ACCEPTED_IMAGES : ACCEPTED_FILES} aria-label="File pemeriksaan" id="check-file" hidden
-                onChange={(event) => {
-                  const file = event.target.files?.[0]
-                  if (file) selectFile(file)
-                  event.target.value = ''
-                }} />
-              <Button styleKind="secondary" icon="paperclip" onClick={() => fileRef.current?.click()}>
-                {imagePicker ? 'Pilih gambar' : 'Pilih file'}
-              </Button>
-              <span className="muted small">{imagePicker ? 'PNG, JPG, WebP · maks. 5 MB. Bisa diseret atau ditempel ke formulir.' : FILE_HINT}</span>
-            </div>
+            <LayoutReveal sizeKey={JSON.stringify([imagePicker, draft.file?.name, error, recoverWithExample])}>
+              <div className="file-line motion-in">
+                <input ref={fileRef} type="file" accept={imagePicker ? ACCEPTED_IMAGES : ACCEPTED_FILES} aria-label="File pemeriksaan" id="check-file" hidden
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    if (file) selectFile(file)
+                    event.target.value = ''
+                  }} />
+                <Button styleKind="secondary" icon="paperclip" onClick={() => fileRef.current?.click()}>
+                  {imagePicker ? 'Pilih gambar' : 'Pilih file'}
+                </Button>
+                <span className="muted small">{imagePicker ? 'PNG, JPG, WebP · maks. 5 MB. Bisa diseret atau ditempel ke formulir.' : FILE_HINT}</span>
+              </div>
 
-            <LayoutReveal sizeKey={JSON.stringify([draft.file?.name, error, recoverWithExample])}>
               {draft.file && (
                 <div className="file-selection motion-in" key={draft.file.name} aria-live="polite">
                   <Icon name="file" /><span><strong>{draft.file.name}</strong><span className="small muted">{current ? 'File contoh simulasi' : 'File dipilih di perangkat'}</span></span>
